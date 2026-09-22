@@ -298,12 +298,12 @@ set Monthly to `0` until it is reliable.
 
 ```bash
 cd ~/tv-indicators/stock-momentum/bot/systemd
-sudo cp momentum-{bot,smoke,tracker,pulse,live}.{service,timer} /etc/systemd/system/
+sudo cp momentum-{bot,smoke,tracker,pulse,live,simdata}.{service,timer} /etc/systemd/system/
 sudo sed -i "s/CHANGEME/$USER/g" \
-        /etc/systemd/system/momentum-{bot,smoke,tracker,pulse,live}.service
+        /etc/systemd/system/momentum-{bot,smoke,tracker,pulse,live,simdata}.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now \
-        momentum-{bot,smoke,tracker,pulse,live}.timer
+        momentum-{bot,smoke,tracker,pulse,live,simdata}.timer
 ```
 
 | Unit | Cadence | Job |
@@ -313,10 +313,17 @@ sudo systemctl enable --now \
 | `momentum-live` | every ~90s | `--refresh-live` — refreshes `latest.json` (demo, and live's per-position rows). The live *header* figure is kept current every ~10s by `momentum-pulse`. |
 | `momentum-tracker` | hourly | `tracker.py` — values each book (cash + shares × latest price, the strategy's slice, not the whole account) and the benchmark ETF (`MOMENTUM_BENCH_TICKER`, default `SXR8.DE`) into `hourly.csv`. yfinance only, no broker call. |
 | `momentum-pulse` | every minute | `pulse.py` — every ~10s reads the **live** account's open P/L (Trading 212 `ppl`, euros): patches `latest.json` so the header's big number tracks the market, and writes one 1-minute OHLC bar to `samples_1m.csv` for the candlestick chart. Live only. |
+| `momentum-simdata` | Mon–Fri 23:00 | `_data-export/refresh_daily.py` — tops up `_data-export/data/*.csv.gz` with the 40 Simulate-page tickers + SPY, so its date picker's `max` reaches yesterday's close instead of whenever `export_for_claude.py` last ran. No git commit; `simulate.py` reloads itself on the file's new mtime. |
 
 Edit the copies in `/etc`, not the checkout, or the next `git pull` conflicts.
 The shipped `momentum-live.service` runs `--refresh-live --env demo` only — add
 a second `ExecStart=` line with `--env live` so the live header stays fresh.
+
+`momentum-simdata` writes to a file `git` tracks, so after the first pull that
+brings it in, run `git update-index --skip-worktree _data-export/data/*.csv.gz`
+once — otherwise the daily top-up leaves the checkout permanently "modified"
+and can make a later `git pull` refuse to run. (`--no-skip-worktree` undoes it
+if you ever need to hand-edit and commit those files again.)
 
 Inspect:
 

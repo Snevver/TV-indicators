@@ -38,20 +38,23 @@ class NoData(RuntimeError):
 
 
 def _load():
-    """Pivot both files once, then hand out the same frames forever."""
+    """Pivot both files, cached until refresh_daily.py's daily top-up changes
+    the export on disk -- keyed on sp500_daily.csv.gz's mtime, so a stale
+    in-memory frame never outlives the file it came from."""
+    sp = os.path.join(DATA, "sp500_daily.csv.gz")
+    et = os.path.join(DATA, "etfs_daily.csv.gz")
+    if not os.path.exists(sp):
+        raise NoData(f"no price export at {sp}, it ships with the repo, so "
+                     f"a git pull should restore it")
+    mtime = os.path.getmtime(sp)
     with _lock:
-        if _cache:
+        if _cache.get("mtime") == mtime:
             return _cache
         try:
             import pandas as pd
         except ImportError as exc:
             raise NoData(f"pandas is not installed in this venv ({exc})")
 
-        sp = os.path.join(DATA, "sp500_daily.csv.gz")
-        et = os.path.join(DATA, "etfs_daily.csv.gz")
-        if not os.path.exists(sp):
-            raise NoData(f"no price export at {sp}, it ships with the repo, so "
-                         f"a git pull should restore it")
         s = pd.read_csv(sp, usecols=["time", "ticker", "close"])
         s["time"] = pd.to_datetime(s["time"])
         px = (s[s.ticker.isin(UNIVERSE)]
@@ -63,7 +66,7 @@ def _load():
             e["time"] = pd.to_datetime(e["time"])
             spy = (e[e.ticker == "SPY"].set_index("time")["close"]
                    .sort_index().reindex(px.index).ffill())
-        _cache["px"], _cache["spy"] = px, spy
+        _cache["px"], _cache["spy"], _cache["mtime"] = px, spy, mtime
         return _cache
 
 

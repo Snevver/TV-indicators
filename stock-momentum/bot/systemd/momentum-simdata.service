@@ -1,0 +1,21 @@
+# Daily top-up for the Simulate page's price data: the 40 UNIVERSE tickers +
+# SPY, not the whole ~1,000-ticker export -- see _data-export/refresh_daily.py.
+# Writes straight to the path the web app reads; no git commit, no restart --
+# simulate.py notices the new mtime and reloads itself.
+#
+# Install (edit CHANGEME first):
+#   sudo cp momentum-simdata.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now momentum-simdata.timer
+
+[Unit]
+Description=Top up the Simulate page's price export
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=CHANGEME
+WorkingDirectory=/home/CHANGEME/tv-indicators
+ExecStart=/home/CHANGEME/tv-indicators/stock-momentum/bot/.venv/bin/python _data-export/refresh_daily.py
+TimeoutStartSec=180
