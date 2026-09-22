@@ -16,7 +16,8 @@ defineProps({ ranking: Array, hold: { type: Number, default: 8 } });
               :class="r.held ? 'hot' : ''"></span>
             <span class="mono val">{{ r.momentum_pct >= 0 ? '+' : '' }}{{ r.momentum_pct.toFixed(1) }}%</span>
           </td>
-          <td><span class="pill" :class="r.held ? 'up' : 'idle'">{{ r.held ? 'held' : 'next' }}</span></td>
+          <td><span v-if="r.held" class="pill up">held</span>
+              <span v-else-if="i < hold" class="pill idle">next</span></td>
         </tr>
       </tbody>
     </table>
