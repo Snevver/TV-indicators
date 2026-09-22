@@ -99,6 +99,20 @@ def test_not_due_again_in_a_month_already_done():
     assert bot.due(px, bk) is False
 
 
+# -------------------------------------------------------- snapshot_payload held
+
+def test_ranking_held_flag_follows_the_live_basket_not_rank():
+    # OLD is what the bot actually bought last rebalance; the ranking has since
+    # moved on and WIN now ranks first. "held" must track the basket, not rank.
+    live_bk = bot._blank()
+    live_bk["basket"] = ["OLD"]
+    state = {"tracks": {"live": live_bk, "demo": bot._blank()}}
+    scores = pd.Series({"WIN": 0.5, "OLD": 0.01})
+    payload = bot.snapshot_payload(state, {}, scores, DATES[-1])
+    held = {r["ticker"]: r["held"] for r in payload["ranking"]}
+    assert held == {"WIN": False, "OLD": True}
+
+
 # ------------------------------------------------------------- next_month_label
 
 def test_next_month_label_rolls_the_year():

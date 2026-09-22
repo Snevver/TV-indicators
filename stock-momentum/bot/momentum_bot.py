@@ -1100,6 +1100,12 @@ def snapshot_payload(state, prices, scores, bar, held_px=None) -> dict:
     and every track when held_px is absent, still use the yfinance mark.
     """
     fx = live_fx()
+    # "held" means actually in the live account's basket right now, not just
+    # ranked in the top HOLD today -- those two only match right after a
+    # rebalance. Between rebalances the ranking moves daily while the basket
+    # stays put until the next one, so scoring by rank alone mislabels both
+    # ways: names the bot doesn't hold yet, and holdouts that slid down.
+    live_basket = set(book(state, "live").get("basket", []))
     out = {"generated": datetime.now(timezone.utc).isoformat(),
            "bar": str(bar.date()) if hasattr(bar, "date") else str(bar),
            "currency": fx["ccy"], "symbol": fx["sym"], "track": TRACK, "hold": HOLD,
@@ -1112,8 +1118,8 @@ def snapshot_payload(state, prices, scores, bar, held_px=None) -> dict:
            "autotrade": AUTOTRADE,
            "next_rebalance": next_month_label(bar),
            "ranking": [{"ticker": tk, "momentum_pct": round(float(v) * 100, 2),
-                        "held": i < HOLD}
-                       for i, (tk, v) in enumerate(scores.items())][:20],
+                        "held": tk in live_basket}
+                       for tk, v in scores.items()][:20],
            "regime": regime_gauge(scores),
            "tracks": {}}
     for name in TRACKS:
