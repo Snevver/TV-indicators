@@ -87,13 +87,29 @@ def deposits_by_track() -> dict:
 
 
 def fresh_latest_totals(max_age_s: int = 3600) -> dict:
-    """{track: total} from latest.json, per track, but only for a track whose
-    `as_of` stamp is within the last max_age_s seconds (~one tracker cycle).
-    That total is the exact figure the dashboard header shows (the bot's mark()
-    via refresh_live / --json), so the chart's last live point lands on the same
-    number instead of tracker's own slightly different holdings scope and FX. A
-    track the bot has not refreshed recently -> absent, and the caller keeps its
-    own mark for it."""
+    """{track: (total, cash)} from latest.json, per track, but only for a track
+    whose `as_of` stamp is within the last max_age_s seconds (~one tracker
+    cycle). That total is the exact figure the dashboard header shows (the bot's
+    mark() via refresh_live / --json), so the chart's last live point lands on
+    the same number instead of tracker's own slightly different holdings scope
+    and FX. A track the bot has not refreshed recently -> absent, and the caller
+    keeps its own mark for it.
+
+    THE CASH COMES BACK TOO, AND IT MATTERS.
+    refresh_live() writes what Trading 212 shows for the account: holdings
+    market value, with `cash` deliberately set to 0 because the account's free
+    funds are not the strategy's. That is the right header. It is the wrong
+    TOTAL for this chart, because the strategy's own uninvested cash -- money
+    genuinely paid in and not yet in a stock -- then appears nowhere, and the
+    line reads it as a loss until the next rebalance spends it.
+
+    On a 2,300 book carrying a 100 monthly contribution that is a standing
+    ~100 understatement that snaps back every rebalance, which is exactly the
+    step it drew on 1 December 2026. Returning the stored cash alongside the
+    total lets the caller tell "0 because this book holds no cash" from "0
+    because refresh_live blanked it", and add the ledger back only in the
+    second case.
+    """
     trk = (_json(LATEST, {}).get("tracks") or {})
     now = datetime.now(timezone.utc)
     out = {}
@@ -105,7 +121,7 @@ def fresh_latest_totals(max_age_s: int = 3600) -> dict:
         except (KeyError, TypeError, ValueError):
             continue
         if 0 <= age <= max_age_s:
-            out[name] = float(v["total"])
+            out[name] = (float(v["total"]), float(v.get("cash") or 0.0))
     return out
 
 
@@ -159,6 +175,15 @@ def broker_holdings() -> dict:
     Trading 212 reports it as invested + ppl -- cost basis plus open P&L -- which
     is the figure on its Investments screen. Empty when there is no key or the
     call fails; the caller then falls back to the yfinance mark.
+
+    KNOWN LIMIT: /equity/account/cash is ACCOUNT-WIDE. A pie, or anything bought
+    by hand on the same account, is inside this number, so on a mixed account it
+    overstates the strategy. momentum_bot.t212_strategy_value() does it properly
+    -- per position, scoped to the non-pie universe -- but that needs the live FX
+    rate, and this module deliberately does not import momentum_bot.
+    It is only the FALLBACK: main() prefers latest.json whenever the bot has
+    refreshed within the hour, so on a running system this is rarely reached.
+    Fix it by moving the scoped valuation into t212.py, which both import.
     """
     if t212 is None or not getattr(t212, "configured", lambda: False)():
         return {}
@@ -319,7 +344,14 @@ def main() -> int:
         if total is None:
             continue                       # book never funded -> no row
         if name in fresh:
-            total = round(fresh[name], 2)  # match the dashboard header exactly
+            # Match the dashboard header exactly -- but put back any of the
+            # book's own cash that the header left out. refresh_live() reports
+            # holdings only (cash forced to 0); --json reports invested + cash.
+            # Taking the difference covers both without ever double-counting:
+            # when the stored figure already carries the cash, the gap is 0.
+            head_total, head_cash = fresh[name]
+            gap = max(0.0, float(bk.get("cash") or 0.0) - head_cash)
+            total = round(head_total + gap, 2)
         bench = bench_value(deps.get(name, []), closes, latest)
         rows.append((stamp, name, total, bench))
         src = "latest" if name in fresh else ("t212" if name in brk else "yfinance")

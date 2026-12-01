@@ -78,7 +78,7 @@ def test_fresh_latest_totals_is_per_track_and_time_boxed():
     try:
         # Only the recently-refreshed track is trusted; the stale one is left
         # for tracker's own mark.
-        assert tracker.fresh_latest_totals(max_age_s=3600) == {"live": 2000.65}
+        assert tracker.fresh_latest_totals(max_age_s=3600) == {"live": (2000.65, 0.0)}
         # No as_of at all -> not trusted.
         with open(p, "w", encoding="utf-8") as fh:
             json.dump({"tracks": {"live": {"total": 2000.65}}}, fh)
@@ -88,6 +88,60 @@ def test_fresh_latest_totals_is_per_track_and_time_boxed():
         assert tracker.fresh_latest_totals() == {}
     finally:
         tracker.LATEST = old
+
+
+
+def test_fresh_total_keeps_the_books_uninvested_cash():
+    """The header reports holdings only; the chart must not read the rest as loss.
+
+    refresh_live() writes the live track with cash forced to 0, because the
+    ACCOUNT's free funds are not the strategy's. tracker then used that total
+    verbatim, so the strategy's own uninvested cash -- a recorded contribution
+    not yet spent -- vanished from the money line and showed up as a loss until
+    the next rebalance deployed it. That is the ~100 step the chart drew on
+    1 December 2026.
+    """
+    import tempfile
+    d = tempfile.mkdtemp()
+    old = tracker.LATEST
+    tracker.LATEST = os.path.join(d, "latest.json")
+    try:
+        now = datetime.now(timezone.utc).isoformat()
+        json.dump({"currency": "EUR", "tracks": {
+            # live: refresh_live()'s shape -- holdings only, cash blanked.
+            "live": {"total": 2106.75, "cash": 0.0, "as_of": now},
+            # demo: the full --json shape -- invested + cash already included.
+            "demo": {"total": 1243.62, "cash": 40.0, "as_of": now},
+        }}, open(tracker.LATEST, "w"))
+
+        fresh = tracker.fresh_latest_totals()
+        assert fresh["live"] == (2106.75, 0.0)
+        assert fresh["demo"] == (1243.62, 40.0)
+
+        # The caller's arithmetic, as main() does it.
+        def combine(name, book_cash):
+            head_total, head_cash = fresh[name]
+            return round(head_total + max(0.0, book_cash - head_cash), 2)
+
+        # live: 100 of contribution sitting uninvested is added back.
+        assert combine("live", 100.0) == 2206.75
+        # demo: the stored figure already carries it -- never counted twice.
+        assert combine("demo", 40.0) == 1243.62
+        # a book with less cash than the header claims is left alone, not cut.
+        assert combine("demo", 5.0) == 1243.62
+    finally:
+        tracker.LATEST = old
+
+
+def test_strategy_total_is_cash_plus_shares():
+    # The invariant this file exists to protect, stated directly.
+    bk = {"positions": {"AAPL": 2.0}, "cash": 100.0, "deposited": 500.0}
+    assert tracker.strategy_total(bk, {"AAPL": 150.0}) == 400.0
+    # With the broker's own holdings figure, cash is still added.
+    assert tracker.strategy_total(bk, {}, held_value=300.0) == 400.0
+    # Never funded -> no row at all, rather than a misleading zero.
+    assert tracker.strategy_total({"positions": {}, "cash": 0.0,
+                                   "deposited": 0.0}, {}) is None
 
 
 if __name__ == "__main__":
