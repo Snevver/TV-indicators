@@ -21,8 +21,10 @@ User=CHANGEME
 WorkingDirectory=/home/CHANGEME/tv-indicators/strategy-lab
 EnvironmentFile=-/etc/momentum-bot.env
 EnvironmentFile=-/home/CHANGEME/.config/momentum/momentum.env
-# Random scout: free. Switch to --scout grok --n 10 to spend API money on ideas.
-ExecStart=/home/CHANGEME/tv-indicators/stock-momentum/bot/.venv/bin/python run_lab.py research --n 100
+# Random scout: free; rounds of 1,000 ideas for 20 minutes on cores-1 processes
+# (~200k ideas and ~120MB of database a night on a 4-core box).
+# Switch to --scout grok --n 20 to spend API money on ideas instead.
+ExecStart=/home/CHANGEME/tv-indicators/stock-momentum/bot/.venv/bin/python run_lab.py research --minutes 20
 # Below the momentum bot's units: research must never slow the rebalance.
 Nice=10
-TimeoutStartSec=1800
+TimeoutStartSec=3600

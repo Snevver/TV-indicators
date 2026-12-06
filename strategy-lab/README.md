@@ -15,7 +15,7 @@ to think about, not something that trades.
 
 | role | what it does | where |
 |---|---|---|
-| Scout | proposes ideas in a small JSON strategy language. `random` (free) or `grok` (an LLM, costs API money) | `lab/scout.py` |
+| Scout | proposes ideas in a small JSON strategy language: 16 families (trend, crossovers, MACD, time-series / cross-sectional / dual momentum, 52-week highs, vol-targeted trend, RSI and Bollinger reversion, short-term reversal, Donchian, low-vol, dip-in-trend, turn-of-month, pair ratio switch) on single ETFs, small baskets or named groups. `random` (free) or `grok` (an LLM, costs API money) | `lab/scout.py` |
 | Backtester | daily, total-return ETF closes; a signal at close *t* trades at *t+1*; costs on every change | `lab/backtest.py` |
 | Critic | tries to kill it: too few trades, worst fall, must beat just holding the same ETFs, **deflated Sharpe** (the bar rises with every trial ever run), 3x costs, neighbouring parameters, consistency across 3-year blocks, one look at a holdout (2019 on) | `lab/critic.py` |
 | Librarian | logs every death by family, universe and cause; a family/universe pair that dies 6 times with no survivor is banned from the scout | `lab/research.py`, `lab/brain.py` |
@@ -29,7 +29,8 @@ Everything is in one SQLite file, `state/lab.sqlite` (gitignored).
 ## Commands
 
 ```
-python3 run_lab.py research --n 100            # one cycle with the free random scout
+python3 run_lab.py research                    # 1,000 ideas, judged on all cores but one
+python3 run_lab.py research --minutes 60       # rounds of 1,000 until the hour is up
 python3 run_lab.py research --n 10 --scout grok
 python3 run_lab.py morning                     # regime + forward tests + brain + board
 python3 run_lab.py status
@@ -45,13 +46,20 @@ units read the same env files as the momentum bot. `--scout grok` needs
 posts new survivors and retirements.
 
 Install `systemd/strategy-lab-*` like the momentum units (edit the CHANGEMEs):
-research nightly at 03:15, the morning run weekdays at 08:00, the board as a
+research nightly at 03:15 for 20 minutes, the morning run weekdays at 08:00, the board as a
 service. All run at `Nice=10` so they never slow the rebalance.
 
 ## What to expect, honestly
 
-First real run, on the repo's exported ETF data (2005 to Sep 2026), random
-scout: **2,000 ideas tested, 0 passed, 8 flagged.** The flagged ones are mostly
+Speed: about 200 ideas a second on 4 cores, so the nightly 20 minutes is roughly
+200,000 ideas and ~120MB of database. Longer is one flag away (`--minutes`), but
+past a few hundred thousand the random scout is mostly retesting near-copies of
+ideas it has already killed, and each one raises the bar for the rest. Ideas that barely trade are screened out and do not count as
+trials, since nothing about their returns was used.
+
+Runs on the repo's exported ETF data (2005 to Sep 2026), random scout: **2,000
+ideas: 0 passed, 8 flagged. 39,000 ideas (four minutes): 0 passed, 2 flagged.**
+More ideas did not find more winners; the bar rose with them, as it should. The flagged ones are mostly
 "hold the least volatile ETFs", which looked great from 2007 to 2018 because it
 meant holding bonds through 2008, and then lost to plain holding from 2019 on.
 The critic caught exactly that.

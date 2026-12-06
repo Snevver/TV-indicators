@@ -102,6 +102,7 @@ def build(c, px=None, out=None) -> str:
                  f"<span class='muted'>tested</span><div class='bar'>{seg}</div>"
                  f"<span class='dead'>● dead {f['dead']}</span> &nbsp; <span class='flagged'>● flagged "
                  f"{f['flagged']}</span> &nbsp; <span class='passed'>● passed {f['passed']}</span>"
+                 f" &nbsp; <span class='muted'>+{f['screened']} screened out (too few trades, not counted)</span>"
                  f"<div style='margin-top:10px' class='muted'>Killed by:</div>{kills or '<span class=muted>nothing yet</span>'}"
                  f"<div class='muted' style='margin-top:10px'>The pass bar rises with every trial "
                  f"(deflated Sharpe), so later passes are harder than early ones.</div></div>")

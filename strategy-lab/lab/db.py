@@ -71,13 +71,19 @@ def task(c: sqlite3.Connection, role: str, title: str, payload=None):
     c.commit()
 
 
+# An idea killed by min_trades never had its returns judged (the decision is on
+# trade count alone), so it is not a trial for the deflated Sharpe: counting it
+# would raise the bar for nothing. Everything else that got a verdict counts.
+COUNTED = "verdict IS NOT NULL AND verdict!='error' AND COALESCE(killed_by,'')!='min_trades'"
+
+
 def trials(c) -> int:
-    return c.execute("SELECT COUNT(*) FROM strategies WHERE verdict IS NOT NULL AND verdict!='error'").fetchone()[0]
+    return c.execute(f"SELECT COUNT(*) FROM strategies WHERE {COUNTED}").fetchone()[0]
 
 
 def is_sharpes(c) -> list[float]:
     out = []
-    for (m,) in c.execute("SELECT is_metrics FROM strategies WHERE is_metrics IS NOT NULL"):
+    for (m,) in c.execute(f"SELECT is_metrics FROM strategies WHERE is_metrics IS NOT NULL AND {COUNTED}"):
         try:
             out.append(json.loads(m)["sharpe"])
         except (KeyError, ValueError, TypeError):

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Strategy lab CLI. Research only: no command here places an order.
 
-    python3 run_lab.py research --n 50            # scout 50 ideas, test, judge, log
+    python3 run_lab.py research                   # 1,000 ideas, judged in parallel
+    python3 run_lab.py research --minutes 60      # keep going for an hour
     python3 run_lab.py research --n 10 --scout grok
     python3 run_lab.py morning                    # regime + forward tests + brain + board
     python3 run_lab.py status                     # the funnel and the survivors
@@ -55,16 +56,31 @@ def _notify(text: str):
 
 
 def cmd_research(a, c):
+    import time
     px, src = data.load_prices()
-    print(f"prices: {src}, {px.index[0].date()} .. {px.index[-1].date()}, {px.shape[1]} ETFs")
-    tally = research.cycle(c, px, a.n, a.scout, a.seed)
+    print(f"prices: {src}, {px.index[0].date()} .. {px.index[-1].date()}, {px.shape[1]} ETFs, "
+          f"{a.workers or research.workers()} worker(s)")
+    stop = time.time() + a.minutes * 60 if a.minutes else 0
+    total = {}
+    rounds = 0
+    while True:
+        rounds += 1
+        seed = None if a.seed is None else a.seed + rounds
+        tally = research.cycle(c, px, a.n, a.scout, seed, n_workers=a.workers)
+        print(f"round {rounds}: {tally}")
+        for k, v in tally.items():
+            total[k] = total.get(k, 0) + v
+        if not stop or time.time() >= stop or a.scout == "grok" or not tally.get("dead", 0) + tally.get("screened", 0):
+            break
     f = research.funnel(c)
-    print(f"this run: {tally}")
-    print(f"all time: tested {f['tested']}, dead {f['dead']}, flagged {f['flagged']}, passed {f['passed']}")
+    if rounds > 1:
+        print(f"this run: {total}")
+    print(f"all time: tested {f['tested']} (+{f['screened']} screened out for too few trades), "
+          f"dead {f['dead']}, flagged {f['flagged']}, passed {f['passed']}")
     with db.task(c, "librarian", "rebuild brain + board") as t:
         t["result"] = {"notes": brain.build(c), "board": board.build(c, px)}
-    if tally["passed"]:
-        _notify(f"Strategy lab: {tally['passed']} new survivor(s) frozen for forward testing. "
+    if total.get("passed"):
+        _notify(f"Strategy lab: {total['passed']} new survivor(s) frozen for forward testing. "
                 f"All time {f['passed']} passed of {f['tested']}.")
 
 
@@ -92,7 +108,7 @@ def cmd_morning(a, c):
 def cmd_status(a, c):
     f = research.funnel(c)
     print(f"tested {f['tested']} · dead {f['dead']} · flagged {f['flagged']} · passed {f['passed']}"
-          f" · errors {f['error']}")
+          f" · screened {f['screened']} · errors {f['error']}")
     for k, v in f["kills"].items():
         print(f"  killed by {k}: {v}")
     rows = c.execute("SELECT f.*, s.spec FROM forward f JOIN strategies s USING(hash)").fetchall()
@@ -142,7 +158,10 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("research")
-    r.add_argument("--n", type=int, default=40)
+    r.add_argument("--n", type=int, default=1000, help="ideas per round")
+    r.add_argument("--minutes", type=float, default=0,
+                   help="keep drawing rounds until this much time has passed (random scout only)")
+    r.add_argument("--workers", type=int, default=None, help="judging processes (default: cores - 1)")
     r.add_argument("--scout", choices=["random", "grok"], default="random")
     r.add_argument("--seed", type=int, default=None)
     sub.add_parser("morning")

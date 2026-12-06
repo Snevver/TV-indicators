@@ -39,7 +39,7 @@ def _random_params(fam: str, rng: random.Random) -> dict:
     out = {}
     for p, (lo, hi, kind) in dsl.FAMILIES[fam].items():
         out[p] = rng.randint(lo, hi) if kind == "int" else round(rng.uniform(lo, hi), 1)
-    if fam == "sma_cross" and out["fast"] >= out["slow"]:
+    if fam in ("sma_cross", "macd_trend") and out["fast"] >= out["slow"]:
         out["fast"], out["slow"] = min(out["slow"] // 3, 100) or 5, out["slow"]
     if fam == "rsi_revert" and out["lo"] >= out["hi"]:
         out["lo"], out["hi"] = out["hi"], out["lo"]
@@ -54,15 +54,20 @@ def random_ideas(c, n: int, seed=None) -> list[dict]:
     while len(out) < n and tries < n * 200:
         tries += 1
         fam = rng.choice(list(dsl.FAMILIES))
-        if fam in dsl.CROSS_SECTIONAL or rng.random() < 0.4:
+        if fam in dsl.PAIR:
+            uni = rng.sample(config.UNIVERSE, 2)
+        elif fam in dsl.CROSS_SECTIONAL or rng.random() < 0.4:
             uni = GROUPS[rng.choice(list(GROUPS))]
+        elif rng.random() < 0.15:
+            uni = rng.sample(config.UNIVERSE, rng.randint(2, 4))   # small hand-made baskets
         else:
             uni = [rng.choice(config.UNIVERSE)]
         params = _random_params(fam, rng)
         if "top" in params:
             params["top"] = min(params["top"], max(1, len(uni) // 2))
         spec = {"family": fam, "universe": uni, "params": params,
-                "rebalance": rng.choice(["D", "W", "M"] if fam in dsl.CROSS_SECTIONAL or fam == "tsmom" else ["D", "W"]),
+                "rebalance": ("D" if fam == "turn_of_month" else
+                              rng.choice(["D", "W", "M"] if fam in dsl.CROSS_SECTIONAL or fam == "tsmom" else ["D", "W"])),
                 "regime_filter": rng.random() < 0.25}
         try:
             spec = dsl.validate(spec)
@@ -84,7 +89,9 @@ daily-bar strategy hypotheses for liquid US ETFs, as JSON only:
 Families and parameter ranges (inclusive): {families}
 Tickers allowed: {tickers}
 Named groups you may use as a universe: {groups}
-Cross-sectional families (xs_momentum, low_vol) need >= 3 tickers and top < len(universe).
+Cross-sectional families (xs_momentum, low_vol, dual_momentum, st_reversal) need >= 3 tickers
+and top < len(universe). ratio_switch needs exactly 2 tickers (holds whichever is trending up
+against the other). dual_momentum parks what does not beat IEF in IEF.
 regime_filter = flat whenever SPY is below its 200-day average.
 
 These family/universe pairs are dead ends; do not propose them: {banned}

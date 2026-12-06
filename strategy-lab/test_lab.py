@@ -73,7 +73,9 @@ def t_no_lookahead():
     computed on the full history. Any family that peeks fails this."""
     px = noise_prices(3)
     c = db.connect(Path(TMP) / "la.sqlite")
-    specs = scout.random_ideas(c, 60, seed=7)
+    specs = scout.random_ideas(c, 250, seed=7)
+    missing = set(dsl.FAMILIES) - {s["family"] for s in specs}
+    check("lookahead check covers every family", not missing, str(missing))
     month_end = IDX[IDX.to_period("M") == IDX[-400].to_period("M")][-1]
     friday = IDX[(IDX.dayofweek == 4) & (IDX < IDX[-200])][-1]
     bad = []
@@ -116,6 +118,30 @@ def t_noise_control():
     c = db.connect(Path(TMP) / "noise.sqlite")
     tally = research.cycle(c, noise_prices(6), 200, seed=11, log=lambda *_: None)
     check("noise: nothing passes", tally["passed"] == 0, str(tally))
+
+
+def t_parallel_matches_serial():
+    """Judging in worker processes must give the same verdicts, trial numbers
+    and DSRs as judging one at a time."""
+    px = noise_prices(9, drift=0.0005)
+    out = []
+    for nw in (1, 3):
+        c = db.connect(Path(TMP) / f"par{nw}.sqlite")
+        research.cycle(c, px, 40, seed=5, log=lambda *_: None, n_workers=nw)
+        out.append(c.execute("SELECT hash, verdict, killed_by, ROUND(COALESCE(dsr,-1),9), trials_at_test "
+                             "FROM strategies ORDER BY hash").fetchall())
+    check("parallel = serial", [tuple(r) for r in out[0]] == [tuple(r) for r in out[1]] and len(out[0]) == 40)
+
+
+def t_screened_not_counted():
+    c = db.connect(Path(TMP) / "screen.sqlite")
+    px = noise_prices(10)
+    # A 300-day crossover on one ETF barely trades: screened, not a trial.
+    research.test_one(c, {"family": "sma_cross", "universe": ["SPY"],
+                          "params": {"fast": 100, "slow": 300}, "rebalance": "M"}, px, "test")
+    r = c.execute("SELECT killed_by FROM strategies").fetchone()
+    check("low-trade idea screened out", r["killed_by"] == "min_trades")
+    check("screened idea is not a trial", db.trials(c) == 0)
 
 
 def t_planted_control():
@@ -170,7 +196,7 @@ def t_forward_and_outputs():
 
 if __name__ == "__main__":
     for fn in [t_validate, t_no_lookahead, t_next_day_execution, t_costs, t_dsr,
-               t_noise_control, t_planted_control, t_lessons_ban, t_forward_and_outputs]:
+               t_noise_control, t_parallel_matches_serial, t_screened_not_counted, t_planted_control, t_lessons_ban, t_forward_and_outputs]:
         try:
             fn()
         except Exception as e:  # a crash is a failure, not a skip
