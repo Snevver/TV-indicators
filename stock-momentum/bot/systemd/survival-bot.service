@@ -1,0 +1,26 @@
+# The survival bot: one tick, demo account. See survival_bot.py's docstring.
+#
+# Install:
+#   sudo cp survival-bot.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now survival-bot.timer
+#
+# Edit the CHANGEMEs as in momentum-bot.service. XAI_API_KEY goes in an env
+# file (chmod 600), never here -- unit files are world-readable.
+
+[Unit]
+Description=Survival bot tick (Grok trades a small pot on the demo account)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=CHANGEME
+WorkingDirectory=/home/CHANGEME/tv-indicators/stock-momentum/bot
+EnvironmentFile=-/etc/momentum-bot.env
+EnvironmentFile=-/home/CHANGEME/.config/momentum/momentum.env
+# Demo only. Moving to live means changing this line AND setting
+# SURVIVAL_ALLOW_LIVE=yes; the bot refuses either one alone.
+ExecStart=/home/CHANGEME/tv-indicators/stock-momentum/bot/.venv/bin/python survival_bot.py --env demo
+# A price download and a model call, either of which can hang.
+TimeoutStartSec=300
