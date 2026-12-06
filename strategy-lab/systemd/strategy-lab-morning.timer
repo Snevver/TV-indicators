@@ -1,0 +1,10 @@
+[Unit]
+Description=Strategy lab morning check, weekdays
+
+[Timer]
+# 08:00 local, after the previous US close is final.
+OnCalendar=Mon..Fri *-*-* 08:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

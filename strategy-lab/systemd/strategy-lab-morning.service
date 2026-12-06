@@ -1,0 +1,17 @@
+# Strategy lab morning run: macro regime check, forward-test update, brain and
+# board rebuild. Paper only. See strategy-lab-research.service for install.
+
+[Unit]
+Description=Strategy lab morning check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=CHANGEME
+WorkingDirectory=/home/CHANGEME/tv-indicators/strategy-lab
+EnvironmentFile=-/etc/momentum-bot.env
+EnvironmentFile=-/home/CHANGEME/.config/momentum/momentum.env
+ExecStart=/home/CHANGEME/tv-indicators/stock-momentum/bot/.venv/bin/python run_lab.py morning
+Nice=10
+TimeoutStartSec=600

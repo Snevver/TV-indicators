@@ -659,3 +659,14 @@ them; intraday bars run to hundreds of megabytes and are rebuildable from
 This repo used to hold four indicators, then a fifth optional TradingView Pine
 reimplementation of this one for on-chart alerts. All of them are gone now that
 only the bot's own signal is used — they are in the git history if wanted back.
+
+---
+
+## Strategy lab (research only)
+
+`strategy-lab/` hunts for trading ideas, backtests them, tries to kill them with
+a deflated-Sharpe bar that rises with every trial, logs why each one died so the
+scout stops repeating dead ends, paper-forward-tests the survivors, checks the
+macro regime every morning, and shows it all on one board and in an
+Obsidian-style vault. It never places an order. See `strategy-lab/README.md`.
+
