@@ -1,0 +1,18 @@
+# The lab's board on the LAN, beside the momentum dashboard (6767).
+# Plain HTTP: keep it on the LAN exactly like the dashboard. Open the port only
+# to 192.168.2.0/24 in ufw; never port-forward it.
+
+[Unit]
+Description=Strategy lab board
+After=network-online.target
+
+[Service]
+User=CHANGEME
+WorkingDirectory=/home/CHANGEME/tv-indicators/strategy-lab
+Environment=LAB_BIND=192.168.2.37
+Environment=LAB_PORT=6768
+ExecStart=/home/CHANGEME/tv-indicators/stock-momentum/bot/.venv/bin/python run_lab.py serve
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

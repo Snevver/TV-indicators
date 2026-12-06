@@ -1,0 +1,28 @@
+# Strategy lab: one research cycle (scout -> backtest -> critic -> lessons).
+# Research only; nothing here places an order.
+#
+# Install:
+#   sudo cp strategy-lab-*.service strategy-lab-*.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now strategy-lab-research.timer strategy-lab-morning.timer
+#
+# Edit the CHANGEMEs as in momentum-bot.service. Keys (XAI_API_KEY for
+# --scout grok, LAB_DISCORD_WEBHOOK) go in the env files, never here: unit
+# files are world-readable.
+
+[Unit]
+Description=Strategy lab research cycle
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=CHANGEME
+WorkingDirectory=/home/CHANGEME/tv-indicators/strategy-lab
+EnvironmentFile=-/etc/momentum-bot.env
+EnvironmentFile=-/home/CHANGEME/.config/momentum/momentum.env
+# Random scout: free. Switch to --scout grok --n 10 to spend API money on ideas.
+ExecStart=/home/CHANGEME/tv-indicators/stock-momentum/bot/.venv/bin/python run_lab.py research --n 100
+# Below the momentum bot's units: research must never slow the rebalance.
+Nice=10
+TimeoutStartSec=1800

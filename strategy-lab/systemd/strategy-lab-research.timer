@@ -1,0 +1,10 @@
+[Unit]
+Description=Strategy lab research, nightly
+
+[Timer]
+# 03:15, well clear of the momentum bot's 21:00-23:00 window.
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
