@@ -659,3 +659,34 @@ them; intraday bars run to hundreds of megabytes and are rebuildable from
 This repo used to hold four indicators, then a fifth optional TradingView Pine
 reimplementation of this one for on-chart alerts. All of them are gone now that
 only the bot's own signal is used — they are in the git history if wanted back.
+
+---
+
+## Survival bot (experiment)
+
+`stock-momentum/bot/survival_bot.py` is a separate experiment, not part of the strategy: Grok
+is given a small pot (default 50) on the **demo** account, decides each hour of
+the US session what to buy or sell from a short watchlist, and is switched off
+for good if its equity falls to the floor (default 5). Its own API bill is
+charged against the pot.
+
+The model only proposes. The code decides what is sent: watchlist only, never
+one of the momentum strategy's 40 names (checked at start-up), long only, never
+more than the ledger's cash, an order cap per day, US hours only, and a freeze
+on any order whose fate is unknown. There is no leverage because Trading 212's
+API only works on Invest and ISA accounts.
+
+Be clear about what it is: there is no evidence an LLM has an edge on short-term
+moves, and a "survive or die" framing pushes toward bigger bets near the floor,
+not better ones. Watch it; do not fund it from the strategy.
+
+```
+python3 survival_bot.py --status
+python3 survival_bot.py --dry           # ask Grok, print, send nothing
+python3 survival_bot.py                 # one tick, demo account
+python3 survival_bot.py --reincarnate   # after it dies
+python3 survival_bot.py --resolve       # after a frozen (unknown) order
+```
+
+Needs `XAI_API_KEY` in the env file. Settings are listed at the top of the file.
+Install `bot/systemd/survival-bot.{service,timer}` like the others.

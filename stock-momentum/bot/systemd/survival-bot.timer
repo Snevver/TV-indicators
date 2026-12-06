@@ -1,0 +1,15 @@
+[Unit]
+Description=Run the survival bot hourly through the US session
+
+[Timer]
+# 15:45 to 21:45 Amsterdam is 9:45 to 15:45 New York for most of the year.
+# In the two weeks a year when the US and EU clocks change on different dates
+# the first or last run lands outside the session; the bot checks New York
+# hours itself and does nothing then. Seven runs a day is about 150 model
+# calls a month -- the cost the bot is charged for thinking.
+OnCalendar=Mon..Fri *-*-* 15..21:45:00 Europe/Amsterdam
+# A missed run is not made up: a stale tick is worse than no tick.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
