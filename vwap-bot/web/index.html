@@ -13,7 +13,7 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box} html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
-.wrap{max-width:1280px;margin:0 auto;padding:18px}
+.wrap{width:100%;padding:18px 24px}
 .row{display:flex;gap:14px;flex-wrap:wrap}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
 .k{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
@@ -233,7 +233,7 @@ function renderControls(){
   $('#ctls').innerHTML=CTLS.map(([k,n,p,u])=>{
     const v=p?(u==='%'?Math.round(b[p]*100):b[p]):null;
     return `<div class="ctl"><span>${n}</span><span style="display:flex;gap:8px;align-items:center">${p?`<input type="number" data-num="${p}" data-unit="${u}" value="${v}" title="${u}">`:''}<button class="sw ${b[k]?'y':''}" data-tog="${k}" aria-label="${n}"></button></span></div>`;
-  }).join('')+`<div class="ctl"><span>Risk level</span>${seg('risk_level',['low','medium','high'])}</div><div class="ctl"><span>Style</span>${seg('style',['original','trend','both','none'])}</div>`+
+  }).join('')+`<div class="ctl"><span>Risk level</span>${seg('risk_level',['low','medium','high'])}</div><div class="ctl" style="grid-column:span 2"><span>Style</span>${seg('style',['original','trend','both','none'])}</div>`+
   `<div class="ctl"><span>Expiry</span>${`<div class="seg">${[0,1].map(o=>`<span class="${b.dte===o?'on':''}" data-set="dte" data-val="${o}">${o?'Next day':'Same day'}</span>`).join('')}</div>`}</div>`;
 }
 async function setBot(patch){
