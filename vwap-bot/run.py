@@ -143,6 +143,15 @@ def cmd_adopt(a):
 
 def cmd_validate(a):
     from vwapbot import validate
+    if a.ibs:
+        import pandas as pd
+        daily = pd.read_csv(a.data or HERE.parent / "_data-export" / "data" / "etfs_daily.csv.gz")
+        md = validate.ibs_report(daily, shuffles=a.shuffles if a.shuffles is not None else 2000)
+        out = STATE / "robustness-IBS.md"
+        out.write_text(md)
+        print(md)
+        print(f"saved to {out}")
+        return
     if a.trial is not None:
         js = json.loads((STATE / "search.json").read_text())
         t = next((t for t in js["trials"] if t["id"] == a.trial), None)
@@ -156,7 +165,8 @@ def cmd_validate(a):
         cfg = bots[a.bot]
     df = load_bars(a.data)
     x = indicators.add_indicators(df, cfg.or_minutes)
-    md = validate.report(x, cfg, wf_trials=a.wf_trials)
+    md = validate.report(x, cfg, wf_trials=a.wf_trials,
+                         shuffles=a.shuffles if a.shuffles is not None else 200)
     out = STATE / f"robustness-{cfg.name.replace(' ', '_')}.md"
     out.write_text(md)
     print(md)
@@ -194,6 +204,8 @@ def main():
     p.set_defaults(f=cmd_adopt)
     p = sub.add_parser("validate"); p.add_argument("--data"); p.add_argument("--trial", type=int)
     p.add_argument("--bot", default="Steady"); p.add_argument("--wf-trials", type=int, default=100)
+    p.add_argument("--ibs", action="store_true", help="validate the IBS rule on daily ETF bars instead")
+    p.add_argument("--shuffles", type=int, help="random-entry runs for the label shuffle (200 bot / 2000 IBS)")
     p.set_defaults(f=cmd_validate)
     p = sub.add_parser("paper"); p.add_argument("--poll", type=int, default=10); p.add_argument("--once", action="store_true")
     p.set_defaults(f=cmd_paper)

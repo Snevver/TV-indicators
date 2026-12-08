@@ -193,8 +193,31 @@ def test_validate_report_runs():
     cfg = Config(name="v", trend_filter=False, chop_filter=False)
     mc = validate.monte_carlo(backtest.run(x, cfg), n=200)
     assert "error" in mc or mc["worst_5pct_dd"] <= mc["median_dd"] <= 0
-    md = validate.report(x, cfg, wf_trials=5)
+    md = validate.report(x, cfg, wf_trials=5, shuffles=5)
     assert "Monte Carlo" in md and "Walk-forward" in md and "Sensitivity" in md
+    assert "t-stat" in md and "Label shuffle" in md and "Break it" in md
+
+
+def test_edge_checks():
+    import pandas as pd
+    from vwapbot import edge
+    rng = __import__("numpy").random.default_rng(0)
+    days = pd.bdate_range("2020-01-01", periods=400)
+    tr = pd.DataFrame({"entry": days + pd.Timedelta(hours=10), "pnl": rng.normal(1, 5, 400)})
+    r = edge.checks(tr, shuffled_t=[0.0, 1.0, 5.0])
+    assert abs(r["t"] - edge.tstat(tr.pnl)) < 0.01 and r["shuffle"]["beats"] in (0.667, 1.0)
+    assert len(r["halves"]) == 2 and sum(h["trades"] for h in r["halves"]) == 400
+    assert r["ex_top10"]["net"] < r["net"] and r["rolling"]["window"] == 50
+    assert edge.tstat([1, 1, 1]) == 0.0 and edge.verdict(3.5) == "something"
+
+
+def test_ibs_backtest():
+    import pandas as pd
+    from vwapbot import ibs
+    d = pd.DataFrame({"time": pd.bdate_range("2024-01-01", periods=4), "ticker": "SPY",
+                      "high": [11, 11, 11, 11], "low": [10, 10, 10, 10], "close": [10.05, 10.5, 10.9, 10.0]})
+    tr = ibs.backtest(d, cost_bps=0)
+    assert len(tr) == 1 and tr.days[0] == 2 and abs(tr.pnl[0] - 100 * (10.9 / 10.05 - 1)) < 1e-9
 
 
 def test_paper_module_only_knows_the_paper_endpoint():

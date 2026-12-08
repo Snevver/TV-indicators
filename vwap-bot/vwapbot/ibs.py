@@ -21,6 +21,7 @@ import time
 import traceback
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .data import NY
@@ -101,3 +102,50 @@ def run_ibs(log: Path, poll: int = 20):
         except Exception:
             traceback.print_exc()
         time.sleep(poll)
+
+
+# ---------------------------------------------------------------- backtest for validate
+
+def backtest(daily: pd.DataFrame, tickers=ETFS, lo: float = LO, hi: float = HI,
+             cost_bps: float = 5.0) -> pd.DataFrame:
+    """Per-ETF trades of the IBS rule on daily bars (columns time,ticker,open,high,low,close).
+    Buy at the close when IBS < lo, sell at the close when IBS > hi. pnl is the trade's
+    return in percent after cost_bps each side. Sizing and T-bills are left out: this is
+    for judging the per-trade edge."""
+    rows = []
+    for tk in tickers:
+        d = daily[daily.ticker == tk].sort_values("time").reset_index(drop=True)
+        if d.empty:
+            continue
+        rng = (d.high - d.low).replace(0, np.nan)
+        v = ((d.close - d.low) / rng).fillna(0.5).values
+        c, t = d.close.values, pd.to_datetime(d.time).values
+        up = np.concatenate([[np.nan], (np.diff(c) > 0).astype(float)])
+        held = None
+        for i in range(len(d)):
+            if held is None and v[i] < lo:
+                held = i
+            elif held is not None and v[i] > hi:
+                ret = c[i] / c[held] - 1 - 2 * cost_bps / 1e4
+                rows.append({"entry": t[held], "exit": t[i], "ticker": tk, "pnl": 100 * ret,
+                             "days": i - held, "prev_up": None if np.isnan(up[held]) else bool(up[held]),
+                             "i0": held, "i1": i})
+                held = None
+    return pd.DataFrame(rows)
+
+
+def shuffled_tstats(daily: pd.DataFrame, trades: pd.DataFrame, runs: int = 2000,
+                    cost_bps: float = 5.0, seed: int = 0) -> list[float]:
+    """Same tickers, same number of trades and same holding lengths, random entry days."""
+    from .edge import tstat
+    rng = np.random.default_rng(seed)
+    closes = {tk: daily[daily.ticker == tk].sort_values("time").close.values for tk in trades.ticker.unique()}
+    out = []
+    groups = [(closes[tk], g.days.values) for tk, g in trades.groupby("ticker")]
+    for _ in range(runs):
+        rets = []
+        for c, days in groups:
+            starts = rng.integers(0, len(c) - days)
+            rets.append(c[starts + days] / c[starts] - 1 - 2 * cost_bps / 1e4)
+        out.append(tstat(100 * np.concatenate(rets)))
+    return out

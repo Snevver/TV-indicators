@@ -19,7 +19,7 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 
-from . import backtest, search
+from . import backtest, edge, search
 from .rules import Config
 
 NUDGE = {
@@ -116,9 +116,11 @@ def sensitivity(df: pd.DataFrame, cfg: Config) -> dict:
             "verdict": "plateau" if share >= 0.8 and base_pf > 1 else ("spike" if base_pf > 1 else "loses")}
 
 
-def report(df: pd.DataFrame, cfg: Config, wf_trials: int = 100) -> str:
+def report(df: pd.DataFrame, cfg: Config, wf_trials: int = 100, shuffles: int = 200) -> str:
     days = sorted(set(df.day))
     tr = backtest.run(df, cfg)
+    ec = edge.checks(edge.trades_frame(tr, df),
+                     edge.shuffled_tstats(df, cfg, len(tr), shuffles) if shuffles and tr else None)
     mc = monte_carlo(tr)
     wf = walk_forward(df, cfg, trials=wf_trials)
     se = sensitivity(df, cfg)
@@ -146,4 +148,75 @@ def report(df: pd.DataFrame, cfg: Config, wf_trials: int = 100) -> str:
           "| setting | from | to | PF | net $ | trades |", "|---|---:|---:|---:|---:|---:|"]
     for r in se["neighbours"]:
         L.append(f"| {r['setting']} | {r['from']} | {r['to']} | {r['pf']} | {r['net']:,.0f} | {r['trades']} |")
+    if tr:
+        L += ["", edge.markdown(ec, "$", start=4)]
+    return "\n".join(L) + "\n"
+
+
+# ---------------------------------------------------------------- IBS (daily, per-ETF trades)
+
+IBS_GRID = [(lo, hi) for lo in (0.05, 0.10, 0.15, 0.20) for hi in (0.70, 0.75, 0.80, 0.85, 0.90)]
+
+
+def _ibs_t(daily, lo, hi, cost_bps, start=None, end=None):
+    from . import ibs
+    d = daily
+    if start is not None:
+        d = d[(d.time >= start) & (d.time < end)]
+    tr = ibs.backtest(d, lo=lo, hi=hi, cost_bps=cost_bps)
+    return tr, edge.tstat(tr.pnl) if len(tr) else 0.0
+
+
+def ibs_report(daily: pd.DataFrame, shuffles: int = 2000, cost_bps: float = 5.0, windows: int = 5) -> str:
+    """All checks for the IBS bot on daily bars. Returns markdown."""
+    from . import ibs
+    daily = daily.assign(time=pd.to_datetime(daily.time))
+    tr = ibs.backtest(daily, cost_bps=cost_bps)
+    if tr.empty:
+        return "# Robustness: IBS\n\nNo trades (are SPY/QQQ/IWM/DIA/MDY in the file?).\n"
+    L = [f"# Robustness: IBS (lo {ibs.LO}, hi {ibs.HI}) on {', '.join(sorted(tr.ticker.unique()))}", "",
+         f"Daily bars {daily.time.min().date()} .. {daily.time.max().date()}. {len(tr)} trades, "
+         f"P&L in % per trade after {cost_bps:g} bps each side. Sizing and T-bills left out: "
+         "this judges the per-trade edge, not the account curve.", ""]
+    class _T:  # monte_carlo wants .pnl
+        def __init__(self, p): self.pnl = p
+    mc = monte_carlo([_T(p) for p in tr.sort_values("exit").pnl])
+    L += ["## 1. Monte Carlo (trade order reshuffled 1,000x, sum of % per trade)",
+          f"- Backtest max drawdown {mc['backtest_max_dd']:.1f}%-points; median over reshuffles {mc['median_dd']:.1f}.",
+          f"- Worst 5% of orders: **{mc['worst_5pct_dd']:.1f}**.", ""]
+    # walk-forward: re-pick lo/hi on the past, trade the next slice
+    years = sorted(daily.time.dt.year.unique())
+    span = max(1, len(years) // (windows + 1))
+    L += ["## 2. Walk-forward (re-pick lo/hi from the grid on all years before, trade the next block)", "",
+          "| unseen years | picked lo/hi | picked: unseen t | trades | fixed 0.10/0.80: unseen t |",
+          "|---|---|---:|---:|---:|"]
+    picked_all, fixed_all = [], []
+    for w in range(windows):
+        a = years[0] + span * (w + 1)
+        b = a + span if w < windows - 1 else years[-1] + 1
+        if a > years[-1]:
+            break
+        s0, s1 = pd.Timestamp(f"{years[0]}-01-01"), pd.Timestamp(f"{a}-01-01")
+        best = max(IBS_GRID, key=lambda g: _ibs_t(daily, *g, cost_bps, s0, s1)[1])
+        e = pd.Timestamp(f"{b}-01-01")
+        ptr, pt = _ibs_t(daily, *best, cost_bps, s1, e)
+        ftr, ft = _ibs_t(daily, ibs.LO, ibs.HI, cost_bps, s1, e)
+        picked_all.append(ptr); fixed_all.append(ftr)
+        L.append(f"| {a}-{b - 1} | {best[0]:.2f}/{best[1]:.2f} | {pt:.2f} | {len(ptr)} | {ft:.2f} |")
+    pa = pd.concat(picked_all) if picked_all else pd.DataFrame({"pnl": []})
+    fa = pd.concat(fixed_all) if fixed_all else pd.DataFrame({"pnl": []})
+    L += ["", f"Stitched unseen: re-picking t-stat **{edge.tstat(pa.pnl):.2f}** ({len(pa)} trades), "
+          f"fixed rule **{edge.tstat(fa.pnl):.2f}**.", "",
+          "## 3. Sensitivity (t-stat over the whole history for each lo/hi)", "",
+          "| lo \\ hi | " + " | ".join(f"{h:.2f}" for h in sorted({g[1] for g in IBS_GRID})) + " |",
+          "|---|" + "---:|" * len({g[1] for g in IBS_GRID})]
+    grid = {g: _ibs_t(daily, *g, cost_bps)[1] for g in IBS_GRID}
+    for lo in sorted({g[0] for g in IBS_GRID}):
+        L.append(f"| {lo:.2f} | " + " | ".join(f"{grid[(lo, h)]:.2f}" for h in sorted({g[1] for g in IBS_GRID})) + " |")
+    pos = np.mean([v > 2 for v in grid.values()])
+    L += ["", f"Cells with t > 2: **{pos:.0%}** ({'plateau' if pos >= 0.6 else 'spike' if pos > 0 else 'nothing'}).", ""]
+    sh = ibs.shuffled_tstats(daily, tr, runs=shuffles, cost_bps=cost_bps) if shuffles else None
+    L.append(edge.markdown(edge.checks(tr[["entry", "pnl", "prev_up"]].assign(side=tr.ticker), sh, intraday=False,
+                                       streak_by="side"),
+                           "%", start=4).replace("| side |", "| ETF |"))
     return "\n".join(L) + "\n"
