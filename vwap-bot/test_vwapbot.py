@@ -194,11 +194,16 @@ def test_paper_module_only_knows_the_paper_endpoint():
 
 
 def test_ibs_rule():
-    from vwapbot.ibs import decide, ibs
+    from vwapbot.ibs import decide, ibs, targets
     assert ibs(110, 100, 100.5) == 0.05 and ibs(100, 100, 100) == 0.5
-    assert decide(0.05, False) == "buy" and decide(0.05, True) is None
-    assert decide(0.85, True) == "sell" and decide(0.85, False) is None
-    assert decide(0.5, True) is None and decide(0.1, False) is None
+    assert decide(0.05, False) and decide(0.05, True)          # buy / keep
+    assert not decide(0.85, True) and not decide(0.85, False)  # sell / stay out
+    assert decide(0.5, True) and not decide(0.5, False) and not decide(0.1, False)
+    px = {"SPY": 100, "QQQ": 100, "IWM": 100, "DIA": 100, "MDY": 100, "SGOV": 100}
+    t = targets(["SPY"], 30000, px)       # one held: a third, the rest in T-bills
+    assert t["SPY"] == 99 and t["QQQ"] == 0 and t["SGOV"] == 196
+    t = targets(["SPY", "QQQ", "IWM", "DIA"], 40000, px)  # four held: a quarter each
+    assert t["SPY"] == t["DIA"] == 99 and t["SGOV"] == 3  # only the rounding left over
     src = (Path(__file__).resolve().parent / "vwapbot" / "ibs.py").read_text()
     assert 'Alpaca("IBS_")' in src  # its own paper account, never the VWAP bot's
 

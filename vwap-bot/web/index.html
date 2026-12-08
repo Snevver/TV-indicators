@@ -213,14 +213,15 @@ function render(){
 // IBS on SPY shares: its own account, one decision a day at 15:50 New York time
 function ibsCard(){
   const R=S.ibs; if(!R) return '';
-  const head=st=>`<div class="card" style="--c:var(--s3)"><h3>IBS · SPY shares<span class="badge ${st==='HOLDING SPY'?'trade':''}">${st}</span></h3>`;
-  const rule=`<div class="setup"><div><span>▸ Buy</span><span>SPY closes in bottom 10% of its day range</span></div><div><span>▸ Sell</span><span>SPY closes in top 20% of its day range</span></div></div>`;
-  if(!R.length) return head('WAITING')+`<div class="pnl">$0</div><div class="line">First decision at 15:50 New York time (21:50 your time). Own paper account, shares only.</div>${rule}</div>`;
-  const a=R[0], z=R[R.length-1], pnl=z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.filter(x=>x.action).length;
-  return head(z.qty>0?'HOLDING SPY':'IN CASH')+`<div class="pnl ${cls(pnl)}">${money(pnl)}</div>
+  const head=st=>`<div class="card" style="--c:var(--s3)"><h3>IBS · 5 index ETFs<span class="badge ${st.startsWith('HOLDING')?'trade':''}">${st}</span></h3>`;
+  const rule=`<div class="setup"><div><span>▸ Buy</span><span>ETF in bottom 10% of its day range</span></div><div><span>▸ Sell</span><span>ETF in top 20% of its day range</span></div><div><span>▸ Size</span><span>⅓ each (max 3), rest in T-bills</span></div></div>`
+    +`<div class="chips">${['SPY','QQQ','IWM','DIA','MDY'].map(s=>`<span class="chip ${R.length&&R[R.length-1].held.includes(s)?'y':''}">${s}</span>`).join('')}</div>`;
+  if(!R.length) return head('WAITING')+`<div class="pnl">$0</div><div class="line">First decision at 15:50 New York time (21:50 your time). Own paper account, no leverage.</div>${rule}</div>`;
+  const a=R[0], z=R[R.length-1], pnl=z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.reduce((k,x)=>k+x.orders.length,0);
+  return head(z.held.length?'HOLDING '+z.held.join(' '):'ALL T-BILLS')+`<div class="pnl ${cls(pnl)}">${money(pnl)}</div>
     <div class="note">${n} orders · ${R.length} days since ${a.day}</div>
     <div class="line">Just holding SPY since ${a.day}: <b class="num ${cls(hold)}">${money(hold)}</b></div>
-    <div class="line">Last: ${z.day} · IBS ${z.ibs.toFixed(2)} · ${z.action?z.action.toUpperCase():'no change'} · ${z.qty} shares</div>${rule}</div>`;
+    <div class="line">Last: ${z.day} · ${z.orders.length?z.orders.join(', '):'no change'}</div>${rule}</div>`;
 }
 
 function spark(bt){

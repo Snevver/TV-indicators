@@ -1,4 +1,4 @@
-# VWAP bots
+﻿# VWAP bots
 
 Three QQQ options bots modelled on the rules in a reel Sven sent: EMA 9/21/50, VWAP and
 RSI on 1-minute bars. They buy next-day calls and puts on VWAP crosses, EMA50 crosses,
@@ -17,7 +17,7 @@ for a live account. That's on purpose. Nothing here has shown an edge yet.
 ## What's copied from the reel, and what isn't
 
 The reel shows the indicators, the three bots, the names of the entries, filters and
-exits, and next-day QQQ options at 11–23 contracts. It **doesn't** show the numbers that
+exits, and next-day QQQ options at 11â€“23 contracts. It **doesn't** show the numbers that
 decide whether any of it makes money: stop and target sizes, how "chop" is measured, how
 deep a pullback has to be, which strike, or how much each risk level buys. Every number
 in `vwapbot/rules.py` is our own default. You can change them all from the dashboard.
@@ -42,8 +42,10 @@ python3 run.py web --host 0.0.0.0              # http://<mini-pc>:6770, choose "
 The only requirements are Python 3.10+ with pandas and numpy. Everything else is the
 standard library.
 
-A second, separate bot trades SPY shares on the IBS rule (buy when SPY sits in the bottom
-10% of its day range 10 minutes before the close, sell when it's in the top 20%). It uses
+A second, separate bot trades the IBS rule on SPY, QQQ, IWM, DIA and MDY shares (hold an
+ETF when it sits in the bottom 10% of its day range 10 minutes before the close, drop it
+in the top 20%; each held ETF gets 1/max(held, 3) of the account, the rest sits in SGOV
+T-bills, no leverage). It uses
 its own paper account: add `IBS_ALPACA_KEY_ID` / `IBS_ALPACA_SECRET_KEY` to the env file
 and run `python3 run.py ibs`. The dashboard shows its card next to the others, with what
 just holding SPY would have made over the same days.
@@ -77,7 +79,7 @@ plain HTTP with no login, so keep it on your LAN.
 - **Search discipline.** The last 30% of the history is a holdout that is never used for
   ranking. Every combination tried is counted and goes into a deflated Sharpe ratio, so
   the more you try, the higher the bar. To pass, a combination needs a deflated Sharpe
-  ≥ 0.95 in-sample, a profit on the holdout (and with double spread), a win over 95% of
+  â‰¥ 0.95 in-sample, a profit on the holdout (and with double spread), a win over 95% of
   random-entry runs, and QQQ moving its way on average. The report also shows how well
   the in-sample ranking agreed with the holdout ranking across *all* trials. It also shows
   each switch (indicator, filter, exit) as median $/trade with it vs without it, on both
@@ -86,15 +88,15 @@ plain HTTP with no login, so keep it on your LAN.
 ## First read (from this cloud session, which can't reach market data)
 
 The only intraday data available here was 60 days of **15-minute** QQQ bars
-(Jun–Aug 2026). That isn't enough to prove anything, but it's enough to show the shape:
+(Junâ€“Aug 2026). That isn't enough to prove anything, but it's enough to show the shape:
 
 | bot | trades | net | win rate | avg win / loss | beats random entries |
 |---|---:|---:|---:|---|---:|
-| QQQ | 100 | +$998 | 52% | $431 / −$446 | 78% |
-| QQQ OG | 192 | +$4,096 | 53% | $459 / −$464 | 95% |
-| QQQ TREND | 32 | −$4,049 | 38% | $418 / −$453 | 10% |
+| QQQ | 100 | +$998 | 52% | $431 / âˆ’$446 | 78% |
+| QQQ OG | 192 | +$4,096 | 53% | $459 / âˆ’$464 | 95% |
+| QQQ TREND | 32 | âˆ’$4,049 | 38% | $418 / âˆ’$453 | 10% |
 
-Search of 3,000 combinations: **0 passed**. The best in-sample results ($40–70k over 6
+Search of 3,000 combinations: **0 passed**. The best in-sample results ($40â€“70k over 6
 weeks) mostly lost on the holdout. For every switch, the median trial lost money per trade
 in both periods. Same-day expiry was the most expensive choice, which is time decay doing
 its job. The real verdict needs the 1-minute history and the full search on the mini PC.
