@@ -146,6 +146,11 @@ def cmd_paper(a):
     run_paper(Store(STATE / "paper.db"), poll=a.poll, once=a.once)
 
 
+def cmd_ibs(a):
+    from vwapbot.ibs import run_ibs
+    run_ibs(STATE / "ibs.json")
+
+
 def cmd_web(a):
     from vwapbot.web import serve
     serve({"paper": STATE / "paper.db", "backtest": STATE / "backtest.db"}, a.host, a.port)
@@ -167,6 +172,7 @@ def main():
     p.set_defaults(f=cmd_adopt)
     p = sub.add_parser("paper"); p.add_argument("--poll", type=int, default=10); p.add_argument("--once", action="store_true")
     p.set_defaults(f=cmd_paper)
+    p = sub.add_parser("ibs"); p.set_defaults(f=cmd_ibs)
     p = sub.add_parser("web"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=6770)
     p.set_defaults(f=cmd_web)
     a = ap.parse_args()

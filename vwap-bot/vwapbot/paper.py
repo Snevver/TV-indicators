@@ -32,11 +32,12 @@ DATA_URL = "https://data.alpaca.markets"
 
 
 class Alpaca:
-    def __init__(self):
-        self.key = os.environ.get("ALPACA_KEY_ID")
-        self.secret = os.environ.get("ALPACA_SECRET_KEY")
+    def __init__(self, prefix: str = ""):
+        # prefix "IBS_" reads IBS_ALPACA_KEY_ID / IBS_ALPACA_SECRET_KEY: a separate paper account
+        self.key = os.environ.get(prefix + "ALPACA_KEY_ID")
+        self.secret = os.environ.get(prefix + "ALPACA_SECRET_KEY")
         if not self.key or not self.secret:
-            raise SystemExit("Set ALPACA_KEY_ID and ALPACA_SECRET_KEY to your Alpaca PAPER keys.")
+            raise SystemExit(f"Set {prefix}ALPACA_KEY_ID and {prefix}ALPACA_SECRET_KEY to your Alpaca PAPER keys.")
 
     def _req(self, method, base, path, params=None, body=None):
         url = base + path + ("?" + urllib.parse.urlencode(params) if params else "")

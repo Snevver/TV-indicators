@@ -138,6 +138,7 @@ let S = {book:'paper', range:'Day', day:null, month:null, bot:null, data:null};
 
 async function load(){
   const r = await fetch('/api/summary?book='+S.book); S.data = await r.json();
+  S.ibs = S.book==='paper' ? await (await fetch('/api/ibs')).json() : null;
   const days = allDays();
   if(!S.day || !days.includes(S.day)) S.day = days[days.length-1] || new Date().toISOString().slice(0,10);
   if(!S.month) S.month = S.day.slice(0,7);
@@ -204,9 +205,22 @@ function render(){
       ${spark(bt)}
       <div class="line">${stt.line|| (S.book==='backtest'?'Backtest results for the selected range':'Not running')}</div>
       <div class="setup">${setup}</div><div class="chips">${chips}</div></div>`;
-  }).join('');
+  }).join('') + ibsCard();
 
   renderControls(); renderCalendar(); renderTrades(ts); loadChart();
+}
+
+// IBS on SPY shares: its own account, one decision a day at 15:50 New York time
+function ibsCard(){
+  const R=S.ibs; if(!R) return '';
+  const head=st=>`<div class="card" style="--c:var(--s3)"><h3>IBS · SPY shares<span class="badge ${st==='HOLDING SPY'?'trade':''}">${st}</span></h3>`;
+  const rule=`<div class="setup"><div><span>▸ Buy</span><span>SPY closes in bottom 10% of its day range</span></div><div><span>▸ Sell</span><span>SPY closes in top 20% of its day range</span></div></div>`;
+  if(!R.length) return head('WAITING')+`<div class="pnl">$0</div><div class="line">First decision at 15:50 New York time (21:50 your time). Own paper account, shares only.</div>${rule}</div>`;
+  const a=R[0], z=R[R.length-1], pnl=z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.filter(x=>x.action).length;
+  return head(z.qty>0?'HOLDING SPY':'IN CASH')+`<div class="pnl ${cls(pnl)}">${money(pnl)}</div>
+    <div class="note">${n} orders · ${R.length} days since ${a.day}</div>
+    <div class="line">Just holding SPY since ${a.day}: <b class="num ${cls(hold)}">${money(hold)}</b></div>
+    <div class="line">Last: ${z.day} · IBS ${z.ibs.toFixed(2)} · ${z.action?z.action.toUpperCase():'no change'} · ${z.qty} shares</div>${rule}</div>`;
 }
 
 function spark(bt){

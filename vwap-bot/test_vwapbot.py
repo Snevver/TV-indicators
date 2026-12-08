@@ -193,6 +193,16 @@ def test_paper_module_only_knows_the_paper_endpoint():
     assert "https://api.alpaca.markets" not in src
 
 
+def test_ibs_rule():
+    from vwapbot.ibs import decide, ibs
+    assert ibs(110, 100, 100.5) == 0.05 and ibs(100, 100, 100) == 0.5
+    assert decide(0.05, False) == "buy" and decide(0.05, True) is None
+    assert decide(0.85, True) == "sell" and decide(0.85, False) is None
+    assert decide(0.5, True) is None and decide(0.1, False) is None
+    src = (Path(__file__).resolve().parent / "vwapbot" / "ibs.py").read_text()
+    assert 'Alpaca("IBS_")' in src  # its own paper account, never the VWAP bot's
+
+
 if __name__ == "__main__":
     fns = [v for k, v in dict(globals()).items() if k.startswith("test_")]
     for f in fns:

@@ -42,6 +42,12 @@ python3 run.py web --host 0.0.0.0              # http://<mini-pc>:6770, choose "
 The only requirements are Python 3.10+ with pandas and numpy. Everything else is the
 standard library.
 
+A second, separate bot trades SPY shares on the IBS rule (buy when SPY sits in the bottom
+10% of its day range 10 minutes before the close, sell when it's in the top 20%). It uses
+its own paper account: add `IBS_ALPACA_KEY_ID` / `IBS_ALPACA_SECRET_KEY` to the env file
+and run `python3 run.py ibs`. The dashboard shows its card next to the others, with what
+just holding SPY would have made over the same days.
+
 To paper trade, run `python3 run.py paper` or install `systemd/vwap-paper.service` and
 `systemd/vwap-web.service` (replace `CHANGEME` with your username).
 
