@@ -141,6 +141,28 @@ def cmd_adopt(a):
     print(f"{a.bot} now runs trial {a.trial} on paper")
 
 
+def cmd_validate(a):
+    from vwapbot import validate
+    if a.trial is not None:
+        js = json.loads((STATE / "search.json").read_text())
+        t = next((t for t in js["trials"] if t["id"] == a.trial), None)
+        if t is None:
+            raise SystemExit(f"no trial {a.trial}")
+        cfg = Config.from_dict(dict(t["config"], name=f"trial {a.trial}"))
+    else:
+        bots = {c.name: c for c in Store(STATE / "paper.db").bots()}
+        if a.bot not in bots:
+            raise SystemExit(f"--bot must be one of {list(bots)}, or use --trial")
+        cfg = bots[a.bot]
+    df = load_bars(a.data)
+    x = indicators.add_indicators(df, cfg.or_minutes)
+    md = validate.report(x, cfg, wf_trials=a.wf_trials)
+    out = STATE / f"robustness-{cfg.name.replace(' ', '_')}.md"
+    out.write_text(md)
+    print(md)
+    print(f"saved to {out}")
+
+
 def cmd_paper(a):
     from vwapbot.paper import run_paper
     run_paper(Store(STATE / "paper.db"), poll=a.poll, once=a.once)
@@ -170,6 +192,9 @@ def main():
     p.add_argument("--workers", type=int, default=os.cpu_count() or 2); p.set_defaults(f=cmd_search)
     p = sub.add_parser("adopt"); p.add_argument("--trial", type=int, required=True); p.add_argument("--bot", required=True)
     p.set_defaults(f=cmd_adopt)
+    p = sub.add_parser("validate"); p.add_argument("--data"); p.add_argument("--trial", type=int)
+    p.add_argument("--bot", default="Steady"); p.add_argument("--wf-trials", type=int, default=100)
+    p.set_defaults(f=cmd_validate)
     p = sub.add_parser("paper"); p.add_argument("--poll", type=int, default=10); p.add_argument("--once", action="store_true")
     p.set_defaults(f=cmd_paper)
     p = sub.add_parser("ibs"); p.set_defaults(f=cmd_ibs)

@@ -187,6 +187,16 @@ def test_discord_trade_message():
     assert discord.post_trade(t) is False
 
 
+def test_validate_report_runs():
+    from vwapbot import validate
+    x = indicators.add_indicators(bars(25, 5, seed=6))
+    cfg = Config(name="v", trend_filter=False, chop_filter=False)
+    mc = validate.monte_carlo(backtest.run(x, cfg), n=200)
+    assert "error" in mc or mc["worst_5pct_dd"] <= mc["median_dd"] <= 0
+    md = validate.report(x, cfg, wf_trials=5)
+    assert "Monte Carlo" in md and "Walk-forward" in md and "Sensitivity" in md
+
+
 def test_paper_module_only_knows_the_paper_endpoint():
     src = (Path(__file__).resolve().parent / "vwapbot" / "paper.py").read_text()
     assert 'PAPER_URL = "https://paper-api.alpaca.markets"' in src
