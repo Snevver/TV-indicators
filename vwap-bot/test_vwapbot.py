@@ -241,6 +241,25 @@ def test_ibs_rule():
     assert 'Alpaca("IBS_")' in src  # its own paper account, never the VWAP bot's
 
 
+def test_smc_double_bos_long():
+    import importlib.util
+    import numpy as np
+    import pandas as pd
+    spec = importlib.util.spec_from_file_location("smc", Path(__file__).resolve().parent / "research" / "smc_bos.py")
+    smc = importlib.util.module_from_spec(spec); __import__("sys").modules["smc"] = smc; spec.loader.exec_module(smc)
+    # swing high 101, swing low 99, BOS1 close 102, leg high 103, pull back to 100.5, BOS2 close 104, then up to target
+    path = [100, 100.5, 101, 100.5, 100, 99.5, 99, 99.5, 100, 100.5, 102, 103, 102.5, 101.5, 100.5, 101, 102, 104,
+            104.5, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]
+    t = pd.date_range("2024-01-02 15:00", periods=len(path), freq="5min", tz="UTC")
+    c = np.array(path, float)
+    df = pd.DataFrame({"open": np.r_[c[0], c[:-1]], "high": c + 0.1, "low": c - 0.1, "close": c}, index=t)
+    df["high"] = df[["open", "close"]].max(axis=1) + 0.1
+    df["low"] = df[["open", "close"]].min(axis=1) - 0.1
+    tr = smc.backtest(df, smc.P(swing=2, bias="none", session_flat=False, min_risk_bps=0), cost_bps=0)
+    assert len(tr) == 1 and tr.side[0] == "long" and tr.why[0] == "target"
+    assert abs(tr.pnl[0] - 2.5) < 1e-9
+
+
 if __name__ == "__main__":
     fns = [v for k, v in dict(globals()).items() if k.startswith("test_")]
     for f in fns:
