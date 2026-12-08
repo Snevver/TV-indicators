@@ -22,7 +22,7 @@ import urllib.request
 
 import pandas as pd
 
-from . import indicators
+from . import discord, indicators
 from .data import NY, regular_session
 from .rules import Config, ExitManager, SignalEngine, hm
 from .store import Store
@@ -262,14 +262,16 @@ def manage(api: Alpaca, store: Store, r: BotRunner, mins_now: int):
     und = float(api.bars_today("QQQ", 1).close.iloc[-1])
     sgn = 1 if p["side"] == "CALL" else -1
     pnl = (out - p["entry_px"]) * 100 * p["qty"]
-    store.add_trade({
+    trade = {
         "bot": c.name, "day": str(exit_time.date()), "side": p["side"], "strategy": p["strategy"],
         "reason": p["reason"], "entry_time": p["entry_time"], "exit_time": exit_time.isoformat(),
         "strike": p["strike"], "contracts": p["qty"], "entry_px": p["entry_px"], "exit_px": out,
         "exit_reason": reason, "pnl": round(pnl, 2), "pnl_pct": round(out / p["entry_px"] - 1, 4),
         "und_entry": p["und_entry"], "und_exit": und, "und_move_bps": round(sgn * (und / p["und_entry"] - 1) * 1e4, 2),
-        "held_min": int(held), "detail": p["detail"], "contract": p["contract"]})
+        "held_min": int(held), "detail": p["detail"], "contract": p["contract"]}
+    store.add_trade(trade)
     r.day_pnl += pnl
+    discord.post_trade(trade, r.day_pnl)
     r.streak = r.streak + 1 if pnl < 0 else 0
     if c.daily_loss_limit and r.day_pnl <= -c.daily_loss_usd:
         r.halted = "Daily loss limit hit, done for today"

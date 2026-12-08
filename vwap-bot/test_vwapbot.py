@@ -156,6 +156,37 @@ def test_store_and_web_api():
         srv.shutdown()
 
 
+def test_discord_trade_message():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from vwapbot import discord
+    got = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(204)
+            self.end_headers()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    x = indicators.add_indicators(bars(3, 1, seed=1))
+    t = backtest.trades_to_dicts(backtest.run(x, Config(name="QQQ OG", trend_filter=False)))[0]
+    assert discord.post_trade(t, -120.0, url=f"http://127.0.0.1:{srv.server_port}/hook")
+    e = got[0]["embeds"][0]
+    assert "QQQ OG" in e["title"] and t["side"] in e["title"]
+    body = json.dumps(e)
+    for k in ("VWAP", "EMA 9/21/50", "RSI 14", "Exit reason", "Bot today"):
+        assert k in body
+    srv.shutdown()
+    # no URL configured: nothing sent, no error
+    import os
+    os.environ.pop("VWAPBOT_DISCORD_WEBHOOK", None)
+    assert discord.post_trade(t) is False
+
+
 def test_paper_module_only_knows_the_paper_endpoint():
     src = (Path(__file__).resolve().parent / "vwapbot" / "paper.py").read_text()
     assert 'PAPER_URL = "https://paper-api.alpaca.markets"' in src

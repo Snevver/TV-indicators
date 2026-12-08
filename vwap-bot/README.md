@@ -30,7 +30,9 @@ mkdir -p ~/.config/vwap-bot
 cat > ~/.config/vwap-bot/vwap-bot.env <<'EOF'
 ALPACA_KEY_ID=your-PAPER-key
 ALPACA_SECRET_KEY=your-PAPER-secret
+VWAPBOT_DISCORD_WEBHOOK=https://discord.com/api/webhooks/...   # optional
 EOF
+chmod 600 ~/.config/vwap-bot/vwap-bot.env
 python3 run.py download --start 2021-01-01     # ~5 years of 1-minute QQQ, ~15 min, resumable
 python3 run.py backtest                        # the 3 bots -> state/backtest.db
 python3 run.py search --n 5000                 # the honest search, report in state/search-report.md
@@ -41,7 +43,14 @@ The only requirements are Python 3.10+ with pandas and numpy. Everything else is
 standard library.
 
 To paper trade, run `python3 run.py paper` or install `systemd/vwap-paper.service` and
-`systemd/vwap-web.service` (replace `CHANGEME` with your username). The dashboard is
+`systemd/vwap-web.service` (replace `CHANGEME` with your username).
+
+With `VWAPBOT_DISCORD_WEBHOOK` set, every closed paper trade is posted to Discord. The
+post includes the bot, the side, the P&L in $ and %, the signal, the contract, buy and
+sell times and prices, how long it was held, the exit reason, how QQQ moved, and the bot's
+P&L for the day. It also shows EMA 9/21/50, the EMA stack, VWAP (with QQQ above or below
+it, and by how much) and RSI at the moment of entry. If Discord is down, the bot logs it
+and keeps trading. The dashboard is
 plain HTTP with no login, so keep it on your LAN.
 
 ## How the backtest keeps itself honest
