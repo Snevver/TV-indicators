@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VWAP bots</title>
+<style>
+:root{
+  --bg:#0b0d14; --panel:#121522; --panel2:#171b2b; --line:#23283b; --grid:#1d2232;
+  --text:#eceef4; --muted:#8a90a6; --faint:#5b6178;
+  --good:#0aac23; --goodtxt:#3ddc6a; --bad:#dc3c3d; --badtxt:#ff6b6b; --warn:#fbb315;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s5:#e24d8b; --s7:#9887ef;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box} html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:18px}
+.row{display:flex;gap:14px;flex-wrap:wrap}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.k{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pos{color:var(--goodtxt)} .neg{color:var(--badtxt)}
+button,.seg span{font:inherit;color:var(--muted);background:transparent;border:0;padding:5px 10px;border-radius:8px;cursor:pointer}
+button:hover{color:var(--text)} .on{background:var(--panel2);color:var(--text)!important}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+header .brand{font-weight:800;letter-spacing:.04em;display:flex;align-items:center;gap:8px}
+header .brand i{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 10px var(--good)}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.spacer{flex:1}
+.hero{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
+.big{font-size:46px;font-weight:800;font-family:var(--mono);letter-spacing:-.02em}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:var(--panel2);border-radius:10px;padding:10px 12px}
+.tile b{display:block;font-size:22px;font-family:var(--mono)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;border-top:3px solid var(--c)}
+.card h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.badge{margin-left:auto;font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:#0f2a18;color:var(--goodtxt)}
+.badge.trade{background:#2d230a;color:var(--warn)} .badge.stop{background:#2a1214;color:var(--badtxt)}
+.card .pnl{font-size:28px;font-weight:800;font-family:var(--mono);margin:6px 0 0}
+.card .line{margin-top:8px;padding:7px 9px;background:var(--panel2);border-radius:8px;color:var(--muted);font-size:12.5px}
+.setup{margin-top:8px;font-size:12px;color:var(--muted)} .setup div{display:flex;justify-content:space-between;padding:2px 0}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--panel2);color:var(--faint)} .chip.y{color:var(--goodtxt);background:#0f2318}
+.controls{margin-top:14px}
+.ctl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-top:10px}
+.ctl{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--panel2);border-radius:8px;padding:7px 10px;font-size:13px}
+.ctl input[type=number]{width:70px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font-family:var(--mono)}
+.sw{position:relative;width:38px;height:21px;border-radius:21px;background:#2a2f44;cursor:pointer;flex:none;border:0;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#c9cde0;transition:left .15s}
+.sw.y{background:var(--good)} .sw.y::after{left:20px;background:#fff}
+.chartbox{margin-top:14px} svg{display:block;width:100%} svg text{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-family:var(--mono)}
+.legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px}
+.tip{position:fixed;pointer-events:none;background:#0d1020ee;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12px var(--mono);display:none;z-index:10;white-space:pre}
+.cal{display:grid;grid-template-columns:repeat(5,1fr) 1.1fr;gap:6px;margin-top:8px}
+.cal .d{min-height:56px;border-radius:8px;padding:6px 8px;background:var(--panel2);cursor:pointer;border:1px solid transparent;font-size:11px;color:var(--faint)}
+.cal .d b{display:block;font:600 13px var(--mono);margin-top:6px}
+.cal .d.g{background:#0e2416;border-color:#164a26} .cal .d.r{background:#2a1214;border-color:#4a1a1d}
+.cal .d.sel{border-color:var(--text)} .cal .h{font-size:11px;color:var(--muted);text-align:center}
+table{width:100%;border-collapse:collapse;font-size:13px} th{color:var(--muted);font-weight:500;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:6px}
+td{padding:7px 6px;border-top:1px solid var(--line)} tr.t:hover{background:var(--panel2);cursor:pointer}
+.pill{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--panel2)}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20}
+.modal .panel{width:min(460px,92vw)} .kv{display:grid;grid-template-columns:130px 1fr;gap:4px 10px;font-size:13px;margin-top:10px}
+.kv span:nth-child(odd){color:var(--muted)}
+.truth{border-left:3px solid var(--warn)} .truth p{margin:6px 0;color:#c9ccd8}
+.note{color:var(--muted);font-size:12px}
+@media (max-width:820px){.hero{grid-template-columns:1fr}.big{font-size:36px}.tiles{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><i></i>VWAP BOTS</div>
+    <div class="seg" id="range"></div>
+    <div class="seg" id="book"></div>
+    <div class="spacer"></div>
+    <div class="seg"><button id="prev">◀</button><span id="dayLabel" class="num" style="padding:5px 8px"></span><button id="next">▶</button></div>
+  </header>
+
+  <div class="hero">
+    <div class="panel">
+      <div class="k" id="heroLabel">Profit</div>
+      <div class="big" id="heroPnl">$0</div>
+      <div class="note" id="heroNote"></div>
+    </div>
+    <div class="tiles" id="tiles"></div>
+  </div>
+
+  <div class="panel truth" style="margin-top:14px" id="truth"></div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="panel controls">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div class="k">Bot controls</div><div class="seg" id="botTabs"></div>
+      <span class="note" id="ctlNote"></span>
+    </div>
+    <div class="ctl-grid" id="ctls"></div>
+  </div>
+
+  <div class="panel chartbox">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div class="k" id="chartTitle">QQQ</div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <svg id="price" height="360"></svg>
+    <svg id="rsi" height="90"></svg>
+  </div>
+
+  <div class="row" style="margin-top:14px">
+    <div class="panel" style="flex:1 1 420px">
+      <div class="k" id="ptdTitle">Profit through the day</div>
+      <svg id="ptd" height="170"></svg>
+    </div>
+    <div class="panel" style="flex:1 1 420px">
+      <div style="display:flex;align-items:center;gap:8px"><button id="mPrev">◀</button><div class="k" id="monthLabel"></div><button id="mNext">▶</button><span class="spacer"></span><span class="num" id="monthTotal"></span></div>
+      <div class="cal" id="cal"></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <div class="k" id="tradesTitle">Trades</div>
+    <table><thead><tr><th>Time</th><th>Bot</th><th>Trade</th><th>Strategy</th><th>Contracts</th><th>Entry</th><th>Exit</th><th>Exit reason</th><th style="text-align:right">Profit</th></tr></thead>
+    <tbody id="trades"></tbody></table>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+<div class="modal" id="modal"><div class="panel" id="modalBody"></div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const BOTCOL = ['var(--s1)','var(--s2)','var(--s7)','var(--s3)','var(--s5)'];
+const money = v => (v<0?'-':'+') + '$' + Math.abs(Math.round(v)).toLocaleString();
+const cls = v => v>0?'pos':(v<0?'neg':'');
+const pct = v => Math.round(v*100)+'%';
+let S = {book:'paper', range:'Day', day:null, month:null, bot:null, data:null};
+
+async function load(){
+  const r = await fetch('/api/summary?book='+S.book); S.data = await r.json();
+  const days = allDays();
+  if(!S.day || !days.includes(S.day)) S.day = days[days.length-1] || new Date().toISOString().slice(0,10);
+  if(!S.month) S.month = S.day.slice(0,7);
+  if(!S.bot || !S.data.bots.find(b=>b.name===S.bot)) S.bot = (S.data.bots[0]||{}).name;
+  render();
+}
+function allDays(){ const d = new Set([...(S.data.days||[]), ...S.data.trades.map(t=>t.day)]); return [...d].sort(); }
+function inRange(day){
+  if(S.range==='All') return true;
+  if(S.range==='Day') return day===S.day;
+  if(S.range==='Month') return day.slice(0,7)===S.day.slice(0,7);
+  const a=new Date(S.day+'T12:00:00'); const dow=(a.getDay()+6)%7; const mon=new Date(a); mon.setDate(a.getDate()-dow);
+  const fri=new Date(mon); fri.setDate(mon.getDate()+6); const d=new Date(day+'T12:00:00'); return d>=mon && d<=fri;
+}
+function stats(ts){
+  const n=ts.length, w=ts.filter(t=>t.pnl>0), l=ts.filter(t=>t.pnl<=0), net=ts.reduce((a,t)=>a+t.pnl,0);
+  const aw=w.length?w.reduce((a,t)=>a+t.pnl,0)/w.length:0, al=l.length?l.reduce((a,t)=>a+t.pnl,0)/l.length:0;
+  return {n,w:w.length,l:l.length,net,wr:n?w.length/n:0,aw,al,avg:n?net/n:0, und:n?ts.reduce((a,t)=>a+t.und_move_bps,0)/n:0};
+}
+
+function render(){
+  const D=S.data;
+  $('#range').innerHTML=['Day','Week','Month','All'].map(r=>`<button class="${r===S.range?'on':''}" data-r="${r}">${r}</button>`).join('');
+  $('#book').innerHTML=['paper','backtest'].map(b=>`<button class="${b===S.book?'on':''}" data-b="${b}">${b==='paper'?'Paper':'Backtest'}</button>`).join('');
+  const dd=new Date(S.day+'T12:00:00');
+  $('#dayLabel').textContent=dd.toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric',year:'2-digit'});
+  const ts=D.trades.filter(t=>inRange(t.day)); const st=stats(ts);
+  $('#heroLabel').textContent=(S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+' · profit · '+(S.book==='paper'?'paper account':'backtest (modelled options)');
+  $('#heroPnl').textContent=money(st.net); $('#heroPnl').className='big '+cls(st.net);
+  $('#heroNote').textContent=ts.length?`${st.n} trades. QQQ moved ${st.und>=0?'+':''}${st.und.toFixed(1)} bps in the trades' favour on average.`:'No trades in this range.';
+  const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
+  $('#tiles').innerHTML=[
+    [st.n,'trades'],[pct(st.wr),'win rate'],[`${st.w} / ${st.l}`,'wins / losses'],
+    [money(st.avg),'avg per trade',cls(st.avg)],[money(st.aw),'avg win','pos'],[money(st.al),'avg loss','neg']
+  ].map(([v,k,c])=>`<div class="tile"><b class="${c||''}">${v}</b><span class="k">${k}</span></div>`).join('');
+  // the honest panel
+  let tr=`<div class="k" style="color:var(--warn)">Reality check</div>`;
+  if(st.n){
+    tr+=`<p>With an average win of <b class="num">${money(st.aw)}</b> and average loss of <b class="num">${money(st.al)}</b>, this needs a <b>${pct(be)}</b> win rate just to break even. It's running at <b>${pct(st.wr)}</b> over ${st.n} trades${st.n<100?', which is too few to tell skill from luck':''}.</p>`;
+  } else tr+=`<p>No trades in this range yet.</p>`;
+  const R=D.report;
+  if(S.book==='backtest' && R){
+    tr+=`<p>Search: <b>${R.trials_total.toLocaleString()}</b> combinations tried on ${R.history}, holdout from ${R.holdout_from}. <b>${R.passed}</b> passed every check.`+
+        (R.rank_agreement!=null?` Ranking agreement between the past and the holdout: <b class="num">${R.rank_agreement.toFixed(2)}</b>.`:'')+`</p>`;
+  }
+  if(S.book==='backtest') tr+=`<p class="note">Backtest option prices are modelled from QQQ with a flat volatility, plus spread and fees. Real fills differ. Paper trade before any real money.</p>`;
+  $('#truth').innerHTML=tr;
+
+  // bot cards
+  $('#cards').innerHTML=D.bots.map((b,i)=>{
+    const bt=ts.filter(t=>t.bot===b.name), s=stats(bt), stt=(D.status||{})[b.name]||{};
+    const state=stt.state|| (S.book==='backtest'?'BACKTEST':(b.enabled?'RUNNING':'STOPPED'));
+    const bc=state==='IN A TRADE'?'trade':(state==='STOPPED'?'stop':'');
+    const used=new Set(stt.used||[]);
+    const sigs=[];
+    if(['original','both'].includes(b.style)){ if(b.vwap_cross)sigs.push('VWAP cross'); if(b.ema50_cross)sigs.push('EMA50 cross'); if(b.orb)sigs.push('Opening-range break'); }
+    [['macd_cross','MACD cross'],['bb_break','Bollinger break'],['bb_revert','Bollinger revert'],['rsi_revert','RSI revert'],['supertrend_flip','Supertrend flip'],['pd_break','Prior-day break']].forEach(([k,n])=>{if(b[k])sigs.push(n)});
+    const setup = sigs.map(n=>`<div><span>▸ ${n}</span><span>${['call','put'].map(sd=>used.has(n+'|'+sd)?`<span style="color:var(--faint)">${sd.toUpperCase()} done</span>`:`<span style="color:${sd==='call'?'var(--goodtxt)':'var(--badtxt)'}">${sd.toUpperCase()}</span>`).join(' · ')}</span></div>`).join('')
+      + (['trend','both'].includes(b.style)?`<div><span>▸ Trend continuation</span><span>pullback in a stacked trend</span></div>`:'');
+    const chips=[['stop_loss','Stop'],['trailing_stop','Trail'],['profit_lock','Profit lock'],['quick_target','Quick target'],['loss_brake','Loss brake'],['profit_brake','Profit brake'],['trend_filter','Trend filter'],['chop_filter','Chop filter']]
+      .map(([k,n])=>`<span class="chip ${b[k]?'y':''}">${n}</span>`).join('');
+    return `<div class="card" style="--c:${BOTCOL[i%5]}"><h3>${b.name}<span class="badge ${bc}">${state}</span></h3>
+      <div class="pnl ${cls(s.net)}">${money(s.net)}</div><div class="note">${s.n} trades · ${s.w} wins · ${pct(s.wr)}</div>
+      ${spark(bt)}
+      <div class="line">${stt.line|| (S.book==='backtest'?'Backtest results for the selected range':'Not running')}</div>
+      <div class="setup">${setup}</div><div class="chips">${chips}</div></div>`;
+  }).join('');
+
+  renderControls(); renderCalendar(); renderTrades(ts); loadChart();
+}
+
+function spark(bt){
+  if(bt.length<2) return '<svg height="34"></svg>';
+  const s=[...bt].sort((a,b)=>a.exit_time<b.exit_time?-1:1); let c=0; const ys=[0,...s.map(t=>c+=t.pnl)];
+  const mn=Math.min(...ys),mx=Math.max(...ys),W=240,H=34; const X=i=>i/(ys.length-1)*W, Y=v=>H-3-(v-mn)/((mx-mn)||1)*(H-6);
+  const col=c>=0?'var(--good)':'var(--bad)';
+  return `<svg viewBox="0 0 ${W} ${H}" height="34" preserveAspectRatio="none"><path d="${ys.map((v,i)=>(i?'L':'M')+X(i)+','+Y(v)).join('')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+const CTLS=[
+  ['enabled','Auto trading'],['stop_loss','Stop loss','stop_pct','%'],['daily_loss_limit','Daily loss limit','daily_loss_usd','$'],
+  ['trend_filter','Trend filter'],['trailing_stop','Trailing stop','trail_pct','%'],['chop_filter','Chop filter','chop_max_crosses','x'],
+  ['profit_lock','Profit lock','lock_floor_pct','%'],['quick_target','Quick target','target_pct','%'],['loss_brake','Loss brake','loss_brake_n','n'],
+  ['profit_brake','Profit brake','profit_brake_usd','$'],['rsi_guard','RSI guard'],['volume_filter','Volume filter','vol_mult','x'],
+  ['vwap_cross','Entry: VWAP cross'],['ema50_cross','Entry: EMA50 cross'],['orb','Entry: opening-range break','or_minutes','m'],
+  ['macd_cross','Entry: MACD cross'],['bb_break','Entry: Bollinger break'],['rsi_revert','Entry: RSI revert'],
+];
+function renderControls(){
+  const D=S.data, b=D.bots.find(x=>x.name===S.bot); if(!b) return;
+  $('#botTabs').innerHTML=D.bots.map(x=>`<button class="${x.name===S.bot?'on':''}" data-bot="${x.name}">${x.name}</button>`).join('');
+  $('#ctlNote').textContent=S.book==='paper'?'Changes apply to the paper bot within ~10 s.':'Backtest book: changes take effect on the next "run.py backtest".';
+  const seg=(k,opts)=>`<div class="seg">${opts.map(o=>`<span class="${b[k]===o?'on':''}" data-set="${k}" data-val="${o}">${o[0].toUpperCase()+o.slice(1)}</span>`).join('')}</div>`;
+  $('#ctls').innerHTML=CTLS.map(([k,n,p,u])=>{
+    const v=p?(u==='%'?Math.round(b[p]*100):b[p]):null;
+    return `<div class="ctl"><span>${n}</span><span style="display:flex;gap:8px;align-items:center">${p?`<input type="number" data-num="${p}" data-unit="${u}" value="${v}" title="${u}">`:''}<button class="sw ${b[k]?'y':''}" data-tog="${k}" aria-label="${n}"></button></span></div>`;
+  }).join('')+`<div class="ctl"><span>Risk level</span>${seg('risk_level',['low','medium','high'])}</div><div class="ctl"><span>Style</span>${seg('style',['original','trend','both','none'])}</div>`+
+  `<div class="ctl"><span>Expiry</span>${`<div class="seg">${[0,1].map(o=>`<span class="${b.dte===o?'on':''}" data-set="dte" data-val="${o}">${o?'Next day':'Same day'}</span>`).join('')}</div>`}</div>`;
+}
+async function setBot(patch){
+  const b=S.data.bots.find(x=>x.name===S.bot); Object.assign(b,patch);
+  await fetch('/api/bot?book='+S.book,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({name:S.bot},patch))});
+  render();
+}
+
+function renderCalendar(){
+  const tot={}; S.data.trades.forEach(t=>tot[t.day]=(tot[t.day]||0)+t.pnl);
+  const [y,m]=S.month.split('-').map(Number); const first=new Date(y,m-1,1);
+  $('#monthLabel').textContent=first.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  let h=['Mon','Tue','Wed','Thu','Fri','Week'].map(d=>`<div class="h">${d}</div>`).join('');
+  let d=new Date(first); d.setDate(1-((first.getDay()+6)%7)); let mt=0;
+  while(true){
+    let wk=0,any=false,row='',inMonth=false;
+    for(let i=0;i<7;i++){
+      const iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      if(i<5){
+        const inM=d.getMonth()===m-1, v=tot[iso];
+        if(inM) inMonth=true;
+        if(inM && v!=null){wk+=v;mt+=v;any=true}
+        row+=inM?`<div class="d ${v>0?'g':v<0?'r':''} ${iso===S.day?'sel':''}" data-day="${iso}">${d.getDate()}${v!=null?`<b class="${cls(v)}">${money(v)}</b>`:''}</div>`:`<div></div>`;
+      }
+      d.setDate(d.getDate()+1);
+    }
+    if(inMonth) h+=row+`<div class="d" style="cursor:default">Week${any?`<b class="${cls(wk)}">${money(wk)}</b>`:''}</div>`;
+    if(d.getMonth()!==m-1) break;
+  }
+  $('#cal').innerHTML=h; $('#monthTotal').innerHTML=`<span class="${cls(mt)}">${money(mt)}</span>`;
+}
+
+function renderTrades(ts){
+  $('#tradesTitle').textContent=`Trades · ${S.range==='Day'?$('#dayLabel').textContent:S.range}`;
+  const tm=s=>s.slice(11,16);
+  $('#trades').innerHTML=ts.slice(0,400).map((t,i)=>`<tr class="t" data-i="${S.data.trades.indexOf(t)}">
+    <td class="num">${S.range==='Day'?'':t.day.slice(5)+' '}${tm(t.entry_time)} → ${tm(t.exit_time)}</td>
+    <td><span class="pill">${t.bot}</span></td><td style="color:${t.side==='CALL'?'var(--goodtxt)':'var(--badtxt)'}">${t.side==='CALL'?'▲':'▼'} ${t.side}</td>
+    <td>${t.strategy} · ${t.reason}</td><td class="num">${t.contracts}</td><td class="num">$${t.entry_px.toFixed(2)}</td><td class="num">$${t.exit_px.toFixed(2)}</td>
+    <td>${t.exit_reason}</td><td class="num ${cls(t.pnl)}" style="text-align:right">${money(t.pnl)}</td></tr>`).join('') ||
+    `<tr><td colspan="9" class="note">No trades in this range.</td></tr>`;
+}
+function showTrade(t){
+  const kv=[['Bot',t.bot],['Type',(t.side==='CALL'?'▲ ':'▼ ')+t.side],['Strategy',t.strategy],['Signal',t.reason],
+    ['Contract',t.contract||`QQQ $${t.strike} ${t.side.toLowerCase()}`],['Contracts',t.contracts],
+    ['Bought',`${t.entry_time.slice(11,19)} at $${t.entry_px.toFixed(2)}`],['Sold',`${t.exit_time.slice(11,19)} at $${t.exit_px.toFixed(2)}`],
+    ['Held',`${t.held_min} min`],['Exit reason',t.exit_reason],['Profit',`<span class="${cls(t.pnl)}">${money(t.pnl)} (${(t.pnl_pct*100).toFixed(1)}%)</span>`],
+    ['QQQ at buy',`$${t.und_entry}`],['QQQ at sell',`$${t.und_exit} (${t.und_move_bps>=0?'+':''}${t.und_move_bps} bps its way)`]];
+  Object.entries(t.detail||{}).forEach(([k,v])=>kv.push([k,Array.isArray(v)?v.join(' / '):v]));
+  $('#modalBody').innerHTML=`<div style="display:flex"><b>${t.bot} · ${t.strategy}</b><span class="spacer"></span><button id="x">✕</button></div><div class="kv">${kv.map(([k,v])=>`<span>${k}</span><span class="num">${v}</span>`).join('')}</div>`;
+  $('#modal').style.display='flex';
+}
+
+// ---------- price chart
+async function loadChart(){
+  const bars=await (await fetch(`/api/bars?book=${S.book}&day=${S.day}`)).json();
+  const ts=S.data.trades.filter(t=>t.day===S.day);
+  $('#chartTitle').textContent=`QQQ · ${$('#dayLabel').textContent} · ${bars.length?'1-bar candles':'no bars stored for this day'}`;
+  const L=bars[bars.length-1]||{};
+  const f=v=>v!=null?v.toFixed(2):'–';
+  $('#legend').innerHTML=`<span><i style="background:var(--s1)"></i>EMA 9 ${f(L.ema9)}</span><span><i style="background:var(--s2)"></i>EMA 21 ${f(L.ema21)}</span><span><i style="background:var(--s3)"></i>EMA 50 ${f(L.ema50)}</span><span><i style="background:var(--s5)"></i>VWAP ${f(L.vwap)}</span><span>RSI ${L.rsi!=null?Math.round(L.rsi):'–'}</span>`;
+  drawPrice(bars,ts); drawRsi(bars); drawPtd(ts);
+}
+function drawPrice(bars,ts){
+  const svg=$('#price'), W=svg.clientWidth||1000, H=360, pl=8, pr=56, pt=10, pb=22;
+  if(!bars.length){svg.innerHTML=`<text x="12" y="30">No bars for this day.</text>`;return}
+  const lo=Math.min(...bars.map(b=>Math.min(b.low,b.vwap,b.ema50))), hi=Math.max(...bars.map(b=>Math.max(b.high,b.vwap,b.ema50)));
+  const pad=(hi-lo)*.12||1, y0=lo-pad, y1=hi+pad, n=bars.length, cw=(W-pl-pr)/n;
+  const X=i=>pl+cw*(i+.5), Y=v=>pt+(y1-v)/(y1-y0)*(H-pt-pb);
+  const idx=t=>{let k=bars.findIndex(b=>b.ts>t); return k<0?n-1:Math.max(0,k-1)};
+  let g='';
+  for(let k=0;k<5;k++){const v=y0+(y1-y0)*k/4; g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${W-pr+6}" y="${Y(v)+4}">${v.toFixed(2)}</text>`}
+  const step=Math.max(1,Math.round(n/8)); for(let i=0;i<n;i+=step) g+=`<text x="${X(i)-14}" y="${H-6}">${bars[i].ts.slice(11,16)}</text>`;
+  bars.forEach((b,i)=>{const up=b.close>=b.open,c=up?'var(--good)':'var(--bad)';
+    g+=`<line x1="${X(i)}" x2="${X(i)}" y1="${Y(b.high)}" y2="${Y(b.low)}" stroke="${c}"/><rect x="${X(i)-Math.max(1,cw*.32)}" width="${Math.max(2,cw*.64)}" y="${Y(Math.max(b.open,b.close))}" height="${Math.max(1,Math.abs(Y(b.open)-Y(b.close)))}" fill="${c}" rx="1"/>`});
+  [['ema9','var(--s1)'],['ema21','var(--s2)'],['ema50','var(--s3)'],['vwap','var(--s5)']].forEach(([k,c])=>{
+    g+=`<path d="${bars.map((b,i)=>(i?'L':'M')+X(i)+','+Y(b[k])).join('')}" fill="none" stroke="${c}" stroke-width="2" ${k==='vwap'?'stroke-dasharray="5 3"':''}/>`});
+  ts.forEach(t=>{const i=idx(t.entry_time), j=idx(t.exit_time), call=t.side==='CALL';
+    const ye=Y(t.und_entry), yx=Y(t.und_exit);
+    g+=`<line x1="${X(i)}" y1="${ye}" x2="${X(j)}" y2="${yx}" stroke="var(--muted)" stroke-dasharray="2 3"/>`;
+    g+=`<path d="M${X(i)-6},${ye+(call?9:-9)} L${X(i)+6},${ye+(call?9:-9)} L${X(i)},${ye+(call?1:-1)}Z" fill="${call?'var(--good)':'var(--bad)'}" stroke="var(--bg)" stroke-width="2"/>`;
+    g+=`<circle cx="${X(j)}" cy="${yx}" r="4.5" fill="${t.pnl>0?'var(--good)':'var(--bad)'}" stroke="var(--bg)" stroke-width="2"/>`;
+    g+=`<text x="${X(j)+6}" y="${yx+(call?-6:14)}" style="fill:${t.pnl>0?'var(--goodtxt)':'var(--badtxt)'}">${money(t.pnl)}</text>`;});
+  g+=`<line id="xh" y1="${pt}" y2="${H-pb}" stroke="var(--faint)" style="display:none"/><rect x="${pl}" y="0" width="${W-pl-pr}" height="${H}" fill="transparent" id="hit"/>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.innerHTML=g;
+  const tip=$('#tip'), xh=svg.querySelector('#xh');
+  svg.querySelector('#hit').onmousemove=e=>{const r=svg.getBoundingClientRect(); const i=Math.min(n-1,Math.max(0,Math.floor((e.clientX-r.left)*W/r.width/cw))); const b=bars[i];
+    xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.style.display='';
+    tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px';
+    tip.textContent=`${b.ts.slice(11,16)}  O ${f2(b.open)} H ${f2(b.high)}\n       L ${f2(b.low)} C ${f2(b.close)}\nEMA 9/21/50  ${f2(b.ema9)} / ${f2(b.ema21)} / ${f2(b.ema50)}\nVWAP ${f2(b.vwap)}   RSI ${Math.round(b.rsi)}`};
+  svg.querySelector('#hit').onmouseleave=()=>{tip.style.display='none';xh.style.display='none'};
+}
+const f2=v=>v.toFixed(2);
+function drawRsi(bars){
+  const svg=$('#rsi'),W=svg.clientWidth||1000,H=90,pl=8,pr=56; if(!bars.length){svg.innerHTML='';return}
+  const n=bars.length,cw=(W-pl-pr)/n,X=i=>pl+cw*(i+.5),Y=v=>6+(100-v)/100*(H-12);
+  let g=[30,50,70].map(v=>`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" ${v!==50?'stroke-dasharray="3 3"':''}/><text x="${W-pr+6}" y="${Y(v)+4}">${v}</text>`).join('');
+  g+=`<path d="${bars.map((b,i)=>(i?'L':'M')+X(i)+','+Y(b.rsi)).join('')}" fill="none" stroke="var(--warn)" stroke-width="2"/>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.innerHTML=g;
+}
+function drawPtd(ts){
+  const svg=$('#ptd'),W=svg.clientWidth||500,H=170,pl=8,pr=60,pt=10,pb=20;
+  $('#ptdTitle').textContent='Profit through the day · '+$('#dayLabel').textContent;
+  const s=[...ts].sort((a,b)=>a.exit_time<b.exit_time?-1:1);
+  if(!s.length){svg.innerHTML=`<text x="12" y="30">No trades this day.</text>`;return}
+  let c=0; const pts=[{t:s[0].entry_time,v:0},...s.map(x=>({t:x.exit_time,v:c+=x.pnl}))];
+  const vs=pts.map(p=>p.v), mn=Math.min(0,...vs), mx=Math.max(0,...vs), pad=(mx-mn)*.1||1;
+  const t0=+new Date(pts[0].t), t1=+new Date(pts[pts.length-1].t)||t0+1;
+  const X=t=>pl+(+new Date(t)-t0)/((t1-t0)||1)*(W-pl-pr), Y=v=>pt+(mx+pad-v)/(mx-mn+2*pad)*(H-pt-pb);
+  const line=pts.map((p,i)=>(i?'L':'M')+X(p.t)+','+Y(p.v)).join('');
+  const col=c>=0?'var(--good)':'var(--bad)';
+  let g=`<line x1="${pl}" x2="${W-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--faint)" stroke-dasharray="3 3"/>`;
+  g+=`<path d="${line}L${X(pts[pts.length-1].t)},${Y(0)}L${X(pts[0].t)},${Y(0)}Z" fill="${col}" opacity=".15"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2"/>`;
+  g+=`<text x="${W-pr+6}" y="${Y(c)+4}" style="fill:var(--text)">${money(c)}</text>`;
+  [pts[0],pts[pts.length-1]].forEach((p,i)=>g+=`<text x="${X(p.t)-(i?30:0)}" y="${H-4}">${p.t.slice(11,16)}</text>`);
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.innerHTML=g;
+}
+
+// ---------- events
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-r],[data-b],[data-bot],[data-tog],[data-set],[data-day],tr.t,#x,#prev,#next,#mPrev,#mNext,#modal');
+  if(!t) return;
+  if(t.dataset.r){S.range=t.dataset.r;render()}
+  else if(t.dataset.b){S.book=t.dataset.b;S.day=null;S.month=null;load()}
+  else if(t.dataset.bot){S.bot=t.dataset.bot;renderControls()}
+  else if(t.dataset.tog){const b=S.data.bots.find(x=>x.name===S.bot);setBot({[t.dataset.tog]:!b[t.dataset.tog]})}
+  else if(t.dataset.set){const v=t.dataset.set==='dte'?+t.dataset.val:t.dataset.val;setBot({[t.dataset.set]:v})}
+  else if(t.dataset.day){S.day=t.dataset.day;S.range='Day';render()}
+  else if(t.matches('tr.t')) showTrade(S.data.trades[+t.dataset.i]);
+  else if(t.id==='x'||t.id==='modal'){if(t.id==='x'||e.target.id==='modal')$('#modal').style.display='none'}
+  else if(t.id==='prev'||t.id==='next'){const d=allDays();const k=d.indexOf(S.day)+(t.id==='next'?1:-1);if(d[k]){S.day=d[k];S.month=S.day.slice(0,7);render()}}
+  else if(t.id==='mPrev'||t.id==='mNext'){const [y,m]=S.month.split('-').map(Number);const d=new Date(y,m-1+(t.id==='mNext'?1:-1),1);S.month=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;renderCalendar()}
+});
+document.addEventListener('change',e=>{const k=e.target.dataset.num;if(!k)return;let v=+e.target.value;if(e.target.dataset.unit==='%')v=v/100;setBot({[k]:v})});
+window.addEventListener('resize',()=>S.data&&loadChart());
+load(); setInterval(()=>{ if(S.book==='paper' && document.visibilityState==='visible' && document.activeElement.tagName!=='INPUT' && $('#modal').style.display!=='flex') load() },15000);
+</script>
+</body>
+</html>
