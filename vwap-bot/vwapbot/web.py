@@ -52,6 +52,9 @@ def make_handler(books: dict[str, Path]):
                     "days": s.days(),
                     "report": json.loads(rep) if rep else None,
                 })
+            if u.path == "/api/ibs":
+                f = books["paper"].parent / "ibs.json"
+                return self._json(json.loads(f.read_text()) if f.exists() else [])
             if u.path == "/api/bars":
                 return self._json(s.bars(q.get("day", "")))
             if u.path in ("/", "/index.html"):
