@@ -152,7 +152,15 @@ def test_store_and_web_api():
         assert json.load(urllib.request.urlopen(req))["ok"]
         c = next(b for b in Store(books["paper"]).bots() if b.name == "QQQ")
         assert c.stop_pct == 0.33 and c.enabled is False and c.trend_filter is True
-        assert b"VWAP BOTS" in urllib.request.urlopen(base + "/").read()
+        assert b"ORBITAL DESK" in urllib.request.urlopen(base + "/").read()
+        assert b"VWAP BOTS" in urllib.request.urlopen(base + "/classic").read()
+        assert b"Three.js Authors" in urllib.request.urlopen(base + "/vendor/three.module.min.js").read(400)
+        for bad in ("/vendor/../vwapbot/web.py", "/vendor/%2e%2e/run.py"):
+            try:
+                urllib.request.urlopen(base + bad)
+                raise AssertionError("served a file outside vendor/")
+            except urllib.error.HTTPError as e:
+                assert e.code == 404
         srv.shutdown()
 
 

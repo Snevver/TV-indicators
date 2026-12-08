@@ -37,6 +37,17 @@ def make_handler(books: dict[str, Path]):
             self.end_headers()
             self.wfile.write(b)
 
+        def _file(self, f: Path, cache: bool = False):
+            b = f.read_bytes()
+            ct = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}.get(f.suffix, "text/plain; charset=utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", ct)
+            self.send_header("Content-Length", str(len(b)))
+            if cache:
+                self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            self.wfile.write(b)
+
         def do_GET(self):
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -57,13 +68,14 @@ def make_handler(books: dict[str, Path]):
                 return self._json(json.loads(f.read_text()) if f.exists() else [])
             if u.path == "/api/bars":
                 return self._json(s.bars(q.get("day", "")))
-            if u.path in ("/", "/index.html"):
-                b = (WEB / "index.html").read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(b)))
-                self.end_headers()
-                return self.wfile.write(b)
+            if u.path in ("/", "/hq", "/index.html"):
+                return self._file(WEB / "hq.html")
+            if u.path == "/classic":
+                return self._file(WEB / "index.html")
+            if u.path.startswith("/vendor/"):
+                f = (WEB / u.path.lstrip("/")).resolve()
+                if f.is_file() and (WEB / "vendor").resolve() in f.parents:
+                    return self._file(f, cache=True)
             self._json({"error": "not found"}, 404)
 
         def do_POST(self):
