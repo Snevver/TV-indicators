@@ -202,7 +202,7 @@ body[data-style=brutal] .demo{background:#ff2d1a;color:#fff;border-radius:0}
   <div class="seg" id="book"></div>
   <div class="seg"><button id="prev" aria-label="Previous day">◀</button><span id="dayLabel" class="num" style="padding:5px 8px"></span><button id="next" aria-label="Next day">▶</button></div>
   <div class="spacer"></div>
-  <div class="seg"><button id="liteBtn" title="Lite mode: no glow effects, lower resolution, for slow machines">Lite</button><button id="hudBtn" title="Hide the panels (H)">Panels</button><a href="/classic" style="text-decoration:none"><button>Classic</button></a><a id="goldLink" href="#" style="text-decoration:none"><button>Mr Gold</button></a></div>
+  <div class="seg"><button id="liteBtn" title="Lite mode: no glow effects, lower resolution, for slow machines">Lite</button><button id="hudBtn" title="Hide the panels (H)">Panels</button><a href="/classic" style="text-decoration:none"><button>Classic</button></a></div>
   <div class="clock" id="clock"></div>
 </div>
 
@@ -272,7 +272,6 @@ function tickClock(){
   $('#clock').innerHTML=`<b>${String(n.h).padStart(2,'0')}:${String(n.m).padStart(2,'0')}:${String(n.s).padStart(2,'0')}</b> NEW YORK<br>${loc} YOU · <span style="color:${open?'var(--goodtxt)':'var(--faint)'}">${open?'MARKET OPEN':'MARKET CLOSED'}</span>`;
 }
 setInterval(tickClock,1000); tickClock();
-$('#goldLink').href = `${location.protocol}//${location.hostname}:6771/`;  // Mr Gold has his own dashboard
 
 async function getJSON(u){ const r=await fetch(u); if(!r.ok) throw new Error(u+' '+r.status); return r.json(); }
 async function load(){
