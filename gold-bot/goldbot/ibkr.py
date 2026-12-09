@@ -38,7 +38,7 @@ class PaperBroker:
         c = Contract(symbol="XAUUSD", secType="CFD", exchange="SMART", currency="USD")
         self.ib.qualifyContracts(c)
         det = self.ib.reqContractDetails(c)[0]
-        self.contract, self.tick = c, det.minTick or 0.01
+        self.contract, self.tick = c, float(det.minTick or 0.01)  # ib_async returns Decimals
         self.min_size = float(det.minSize or 1)
         self.step = float(det.sizeIncrement or 1)
         self.opened_at: dict[str, str] = {}
@@ -72,7 +72,7 @@ class PaperBroker:
         self._connected()
         ib = self.ib
         eq = self.equity()
-        pos = sum(x.position for x in ib.positions(self.account) if x.contract.conId == self.contract.conId)
+        pos = float(sum(x.position for x in ib.positions(self.account) if x.contract.conId == self.contract.conId))
         working = [t for t in ib.openTrades() if t.order.orderRef.startswith(REF)]
         want = {} if pos else {o["key"]: o for o in p["pending"] if not o["blocked"]}
         notes = []
