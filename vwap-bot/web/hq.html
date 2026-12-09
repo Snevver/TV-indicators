@@ -365,10 +365,10 @@ function buildAgents(){
     if(S.demo && Demo.mode.__ibs) ({mode,label}=Demo.mode.__ibs);
     const inR=R.filter(r=>inRange(r.day));
     const total = z && z.mix!=null ? z.mix_b-z.b_in : inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
-    out.push({id:'__ibs', name:'Bot half · IBS + DAX Tuesday', kind:'ibs', color:IBSCOL, mode, label,
+    out.push({id:'__ibs', name:'Tuesday Tom', kind:'ibs', color:IBSCOL, mode, label,
       line: z?`Last decision ${z.day}: ${z.orders.length?z.orders.join(', '):'no change'}`:'First decision at 15:50 New York time.',
       dayPnl: z&&prev ? z.equity-prev.equity : 0, total, rows:R.slice(-30), last:z||null});
-    if(z && z.mix!=null) out.push({id:'__hold', name:'Hold half · S&P 500', kind:'hold', color:'#b8b4ab', mode:'trade', label:'HOLDING S&P 500',
+    if(z && z.mix!=null) out.push({id:'__hold', name:'Steady Eddie', kind:'hold', color:'#b8b4ab', mode:'trade', label:'HOLDING S&P 500',
       line:'Half the money, never sells. S&P 500 with dividends, in euros (like SXR8). Topped up or trimmed back to half every January.', dayPnl: prev ? z.mix_h-prev.mix_h : 0,
       total: z.mix_h-z.h_in, bars:[], todayTrades:[]});
   }
@@ -391,7 +391,7 @@ function render(){
   const floor = RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
   $('#heroLabel').textContent=rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} start`:'');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
-  $('#heroNote').textContent=RZ?`Bot half ${money(RZ.mix_b-RZ.b_in)}, hold half ${money(RZ.mix_h-RZ.h_in)}. Back to half-half every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
+  $('#heroNote').textContent=RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
   if(S.book==='replay'){ const T=RP.trades.filter(t=>t.exit<=S.day), w=T.filter(t=>t.ret>0), l=T.filter(t=>t.ret<=0), m=a=>a.length?a.reduce((k,t)=>k+t.ret,0)/a.length:0, P=v=>(v>=0?'+':'')+(v*100).toFixed(2)+'%';
     st.n=0; $('#tiles').innerHTML=[[T.length,'trades'],[pct(T.length?w.length/T.length:0),'win rate'],[`${w.length}/${l.length}`,'wins/losses'],
@@ -450,7 +450,7 @@ function ibsBody(){
   const a=R[0], z=R[R.length-1], pnl=z.mix!=null?z.mix_b-z.b_in:z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.reduce((k,x)=>k+x.orders.length,0);
   const eq=R.map(r=>r.equity), sp=R.map(r=>a.equity*r.spy/a.spy);
   return `<div class="pnl ${cls(pnl)}">${money(pnl)}</div><div class="note">${n} orders · ${R.length} days since ${esc(a.day)}</div>
-    ${z.mix!=null ? (z.hold!=null ? lines(R.map(r=>[r.mix,r.equity,r.hold]),['var(--warn)',IBSCOL,'#d8d5ce'])+`<div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 ${money(z.mix-z.start)}</span><span><i style="background:${IBSCOL}"></i>100% bot ${money(z.equity-z.start)}</span><span><i style="background:#d8d5ce"></i>100% hold ${money(z.hold-z.start)}</span></div>` : lines(R.map(r=>[r.mix,r.mix_b,r.mix_h]),['var(--warn)',IBSCOL,'#b8b4ab'])+`<div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 ${money(z.mix-z.start)}</span><span><i style="background:${IBSCOL}"></i>bot half ${money(z.mix_b-z.b_in)}</span><span><i style="background:#b8b4ab"></i>hold half ${money(z.mix_h-z.h_in)}</span></div>`)
+    ${z.mix!=null ? (z.hold!=null ? lines(R.map(r=>[r.mix,r.equity,r.hold]),['var(--warn)',IBSCOL,'#d8d5ce'])+`<div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 ${money(z.mix-z.start)}</span><span><i style="background:${IBSCOL}"></i>100% bot ${money(z.equity-z.start)}</span><span><i style="background:#d8d5ce"></i>100% hold ${money(z.hold-z.start)}</span></div>` : lines(R.map(r=>[r.mix,r.mix_b,r.mix_h]),['var(--warn)',IBSCOL,'#b8b4ab'])+`<div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 ${money(z.mix-z.start)}</span><span><i style="background:${IBSCOL}"></i>Tuesday Tom ${money(z.mix_b-z.b_in)}</span><span><i style="background:#b8b4ab"></i>Steady Eddie ${money(z.mix_h-z.h_in)}</span></div>`)
       : duo(eq,sp)+`<div class="legend" style="margin-top:2px"><span><i style="background:${IBSCOL}"></i>bot account</span><span><i style="background:var(--faint)"></i>just holding SPY ${money(hold)}</span></div>`}
     <div class="line">Last: ${esc(z.day)} · ${z.orders.length?esc(z.orders.join(', ')):'no change'}</div>${rule}
     <div class="note" style="margin-top:10px">No controls here on purpose: IBS runs from its own fixed rules.</div>`;
@@ -533,7 +533,7 @@ function showTrade(t){
 }
 function showIbs(k){
   const r=S.ibs[k], prev=S.ibs[k-1];
-  const kv=[['Agent','Bot half · IBS + DAX Tuesday'],['Day',r.day+' · 15:50 New York'],['Orders',r.orders.join(', ')],['Holding after',r.held.join(', ')||'nothing (all cash)'],
+  const kv=[['Agent','Tuesday Tom · IBS + DAX Tuesday'],['Day',r.day+' · 15:50 New York'],['Orders',r.orders.join(', ')],['Holding after',r.held.join(', ')||'nothing (all cash)'],
     ['Account',`$${Math.round(r.equity).toLocaleString()}`],['Day change',prev?`<span class="${cls(r.equity-prev.equity)}">${money(r.equity-prev.equity)}</span>`:'–'],['SPY',`$${r.spy}`]].map(([k,v])=>[k,k==='Day change'?v:esc(v)]);
   Object.entries(r.ibs||{}).forEach(([s,v])=>kv.push([`IBS ${esc(s)}`, `${(+v).toFixed(2)} ${v<0.1?'· in bottom 10% → buy zone':v>0.8?'· in top 20% → sell zone':''}`]));
   kv.push(['How IBS works','(close − low) ÷ (high − low) of the day. Near 0 = closed at the low.']);
@@ -913,7 +913,7 @@ class Agent {
     x.fillStyle=PAPER; x.fillRect(0,0,w,c.height); x.fillStyle=INK; x.textBaseline='top';
     x.font=`800 38px ${SANS}`; x.fillText(d.name, 26, 24);
     x.font=`400 19px ${MONO}`; x.fillStyle=GREY;
-    const sub = d.kind==='hold' ? ['S&P 500 in euros, dividends in','Buys once, never sells'] : d.kind==='ibs' ? ['IBS on SPY QQQ IWM DIA MDY + DAX Tuesday','Decides 15:50 New York, Mondays 17:25 Berlin'] : ['Paper account, QQQ options','Intraday, VWAP / EMA / range signals'];
+    const sub = d.kind==='hold' ? ['Hold half · S&P 500 (SXR8), in euros','Buys, never sells; 50/50 each January'] : d.kind==='ibs' ? ['Bot half · IBS on 5 US ETFs + DAX Tuesday','Decides 21:50 NL daily, Mondays 17:25'] : ['Paper account, QQQ options','Intraday, VWAP / EMA / range signals'];
     sub.forEach((s,i)=>x.fillText(s,26,78+i*26));
     x.fillStyle=INK; x.fillRect(26,148,w-52,2);
     x.font=`700 21px ${MONO}`; x.fillStyle=d.mode==='off'?RED:INK; x.fillText(d.label, 26, 166);

@@ -40,10 +40,12 @@ import pandas as pd
 from .data import NY
 from .ibs import ibs
 from .paper import Alpaca
+from .notify import BLUE, GREEN, GREY, RED, post
 
 ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
 LO, HI, SLOTS = 0.10, 0.50, 2
 START_EUR = 3000.0  # per half; total €6,000
+TOPUP = 50.0        # per half, each month (virtual: paper IBKR takes no deposits)
 FIN_USD, FIN_EUR = 0.05, 0.045  # ponytail: fixed estimates (benchmark + 1.5%); the real rates drift
 TT_MA, TT_AT = 40, (17, 25)     # Berlin time, 5 min before the Xetra close auction
 BER = "Europe/Berlin"
@@ -134,7 +136,7 @@ def trade(ib, c, qty: int, ref: str) -> tuple[int, float, float]:
 
 def load_book(f: Path) -> dict:
     return json.loads(f.read_text()) if f.exists() else {"cash": START_EUR, "fees": 0.0, "fin": 0.0, "in": START_EUR,
-                                                         "last": None, "equity": START_EUR, "tt": None, "log": []}
+                                                         "last": None, "equity": START_EUR, "tt": None, "log": [], "dep": 2 * START_EUR, "entry": {}}
 
 
 def hold_file(book_f: Path) -> Path:
@@ -159,9 +161,18 @@ def hold_step(book_f: Path) -> list[str]:
     bk, hf = load_book(book_f), hold_file(book_f)
     hb = load_hold(hf)
     _, px = yahoo("SXR8.DE")
+    month = f"{today.year}-{today.month:02d}"
+    if hb.get("month") is None:
+        hb["month"] = month
+    elif hb["month"] != month:  # first weekday of a new month: €50 to each half
+        hb["month"] = month
+        bk["cash"] += TOPUP; bk["in"] += TOPUP; bk["equity"] += TOPUP; bk["dep"] = bk.get("dep", 2 * START_EUR) + 2 * TOPUP
+        hb["cash"] += TOPUP; hb["in"] += TOPUP
+        post("Monthly top-up: €50 to Tuesday Tom, €50 to Steady Eddie", f"Total put in so far: €{bk['dep']:,.0f}", BLUE)
+    hf.write_text(json.dumps(hb, indent=1)); book_f.write_text(json.dumps(bk, indent=1))
     rebal = today.month == 1 and hb["rebal"] != today.year and hb["qty"]
-    if hb["qty"] and not rebal:
-        return []
+    if hb["qty"] and not rebal and hb["cash"] < px:
+        return []  # Steady Eddie only buys whole SXR8 shares, so top-ups wait until one fits
     ib, acct = connect()
     done = []
     try:
@@ -178,6 +189,9 @@ def hold_step(book_f: Path) -> list[str]:
             hb["cash"] -= q * p + fee; hb["qty"] += q; hb["fees"] += fee
             if q:
                 done.append(f"{'BUY' if q > 0 else 'SELL'} {abs(q)} SXR8")
+                post(f"Steady Eddie {'bought' if q > 0 else 'sold'} {abs(q)} SXR8 (S&P 500)",
+                     "January: back to 50/50 with Tuesday Tom." if rebal else "Buying with the money that came in.", BLUE,
+                     [("Price", f"€{p:,.2f}"), ("Fee", f"€{fee:,.2f}"), ("Now holds", f"{hb['qty']} shares")])
         bk["log"] += done
         hf.write_text(json.dumps(hb, indent=1)); book_f.write_text(json.dumps(bk, indent=1))
         print(f"HOLD {today}: {done or 'nothing'} (SXR8 {px}, {hb['qty']} held, cash €{hb['cash']:.2f})", flush=True)
@@ -203,6 +217,10 @@ def tt_step(book_f: Path) -> list[str]:
             fin = -q * p * FIN_EUR * nights / 365
             bk["cash"] += -q * p - fee - fin; bk["fees"] += fee; bk["fin"] += fin
             done.append(f"SELL {-q} DAX")
+            t0 = bk.get("tt") or {}
+            pnl = -q * (p - t0.get("px", p)) - fee - fin
+            post(f"Tuesday Tom sold the DAX: {'+' if pnl >= 0 else '-'}€{abs(pnl):,.2f}", "Turnaround Tuesday exit (Wednesday 17:25).",
+                 GREEN if pnl >= 0 else RED, [("Bought", f"€{t0.get('px', 0):,.2f}"), ("Sold", f"€{p:,.2f}"), ("Units", -q)])
             if q == -have:
                 bk["tt"] = None
         elif not have and today.dayofweek == 0 and tt_signal(dax):
@@ -213,6 +231,8 @@ def tt_step(book_f: Path) -> list[str]:
                 bk["cash"] -= q * p + fee; bk["fees"] += fee
                 bk["tt"] = {"day": str(today.date()), "qty": q, "px": p}
                 done.append(f"BUY {q} DAX")
+                post(f"Tuesday Tom bought the DAX (€{q * p:,.0f})", f"Monday close: DAX {dax[-1]:,.0f} below its 40-day average "
+                     f"{sum(dax[-TT_MA:]) / TT_MA:,.0f}. Sells Wednesday 17:25.", GREY, [("EXS1 price", f"€{p:,.2f}"), ("Units", q), ("Fee", f"€{fee:,.2f}")])
         print(f"TT {today.date()} DAX {dax[-1]:.0f} vs {TT_MA}d avg {sum(dax[-TT_MA:]) / TT_MA:.0f}, holding {have}: {done or 'nothing'}", flush=True)
         bk["log"] += done
         book_f.write_text(json.dumps(bk, indent=1))
@@ -255,12 +275,26 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
                     pos[s] += q
                     if q:
                         orders.append(f"{'SELL' if q < 0 else 'BUY'} {abs(q)} {s}")
+                        ent = bk.setdefault("entry", {})
+                        if q > 0 and pos[s] == q:
+                            ent[s] = p
+                            post(f"Tuesday Tom bought {q} {s} (${q * p:,.0f})", f"IBS {val[s]:.2f}: {s} closed in the bottom 10% of its day range.",
+                                 GREY, [("Price", f"${p:,.2f}"), ("Fee", f"${fee:,.2f}")])
+                        elif q < 0 and pos[s] == 0:
+                            pnl = (p - ent.pop(s, p)) * -q / fx - fee / fx
+                            post(f"Tuesday Tom sold {-q} {s}: {'+' if pnl >= 0 else '-'}€{abs(pnl):,.2f}", f"IBS {val[s]:.2f}: closed in the top half of its day range.",
+                                 GREEN if pnl >= 0 else RED, [("Price", f"${p:,.2f}"), ("Fee", f"${fee:,.2f}")])
+                        else:
+                            post(f"Tuesday Tom resized {s} by {q:+d}", "Making room so each held ETF has an equal share.", GREY)
                     book_f.write_text(json.dumps(bk, indent=1))  # after every fill, so a crash keeps the cash right
         bk["equity"] = round(value(), 2)
         book_f.write_text(json.dumps(bk, indent=1))
     finally:
         ib.disconnect()
-    row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "start": 2 * START_EUR,
+    if not orders:
+        post(f"{today}: no trades today", f"IBS: " + ", ".join(f"{s} {v:.2f}" for s, v in val.items())
+             + f". Holding: {', '.join(held + (['DAX'] if pos['DAX'] else [])) or 'cash'}. Total €{bk['equity'] + hold_v:,.0f} (put in €{bk.get('dep', 2 * START_EUR):,.0f}).", GREY)
+    row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "start": bk.get("dep", 2 * START_EUR),
            "mix_b": bk["equity"], "mix_h": round(hold_v, 2), "mix": round(bk["equity"] + hold_v, 2), "b_in": round(bk["in"], 2), "h_in": round(hb["in"], 2),
            "hold_qty": hb["qty"], "hold_fees": round(hb["fees"], 2),
            "held": held + (["DAX"] if pos["DAX"] else []), "qty": {s: q for s, q in pos.items() if q},
@@ -273,6 +307,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
 
 def run_combo(log: Path, book_f: Path, poll: int = 20):
     api = Alpaca("IBS_")  # market data only; no Alpaca orders
+    post("Tuesday Tom and Steady Eddie are running", "IBS decision every US trading day at 21:50, DAX Tuesday on Mondays 17:25, €50 + €50 top-up each month.", BLUE)
     print(f"50/50 loop started (IBKR PAPER): combo bot €{START_EUR:,.0f} (IBS on {', '.join(ETFS)} + Turnaround Tuesday DAX) + hold SXR8 €{START_EUR:,.0f}", flush=True)
     rows = json.loads(log.read_text()) if log.exists() else []
     done_ibs = rows[-1]["day"] if rows else None  # a restart never trades twice in one day
@@ -292,8 +327,10 @@ def run_combo(log: Path, book_f: Path, poll: int = 20):
                 if c["is_open"] and now >= pd.Timestamp(c["next_close"]).tz_convert(NY) - pd.Timedelta(minutes=10):
                     print(ibs_step(api, log, book_f), flush=True)
                     done_ibs = str(now.date())
-        except Exception:
+        except Exception as e:
             traceback.print_exc()
+            if str(e) != getattr(run_combo, "last_err", None):  # one Discord post per new error
+                run_combo.last_err = str(e); post("Tuesday Tom has a problem", f"{type(e).__name__}: {e}", RED)
         time.sleep(poll)
 
 
