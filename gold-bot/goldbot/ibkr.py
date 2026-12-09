@@ -48,6 +48,15 @@ class PaperBroker:
             self.ib.connect(os.environ.get("IBKR_HOST", "127.0.0.1"), int(os.environ.get("IBKR_PORT", "4002")),
                             clientId=int(os.environ.get("IBKR_CLIENT_ID", "17")), timeout=20)
 
+    def bars(self, days: int = 5) -> pd.DataFrame:
+        """Finished 1h BID bars from IBKR: the backup when Dukascopy is slow or blocked."""
+        self._connected()
+        b = self.ib.reqHistoricalData(self.contract, "", f"{days} D", "1 hour", "BID", False, formatDate=2)
+        df = pd.DataFrame([(x.date, float(x.open), float(x.high), float(x.low), float(x.close)) for x in b],
+                          columns=["time", "open", "high", "low", "close"]).set_index("time")
+        df.index = pd.to_datetime(df.index, utc=True)
+        return df[df.index < pd.Timestamp.now(tz="UTC").floor("h")]
+
     def equity(self) -> float:
         v = [x for x in self.ib.accountSummary(self.account) if x.tag == "NetLiquidation"]
         return float(v[0].value) if v else float("nan")

@@ -81,39 +81,52 @@ def seed(m5_csv: Path, cache: Path, days: int = 150):
 
 
 def update(cache: Path, days: int = 150, now: pd.Timestamp | None = None) -> pd.DataFrame:
-    """Finished 1h bars for the last `days` days, newest included."""
+    """Finished 1h bars for the last `days` days, newest included.
+
+    Only hours after the last cached bar are fetched. If Dukascopy fails half-way, what was
+    fetched is kept and saved; the caller sees the last bar is stale and tries again later."""
     now = (now or pd.Timestamp.now(tz="UTC")).floor("h")  # the hour that is still running is excluded
     today = now.normalize()
     old = pd.read_csv(cache, index_col=0, parse_dates=True) if cache.exists() else pd.DataFrame()
-    start = today - pd.Timedelta(days=days)
+    nxt = today - pd.Timedelta(days=days)  # first hour we still need
     if len(old):
         old.index = pd.to_datetime(old.index, utc=True)
-        # the last cached day may be partial (ticks): refetch from that day on
-        start = max(start, old.index[-1].normalize())
-    parts = [old[old.index < start]] if len(old) else []
-    d = start
-    while d <= today:
-        m = day_minutes(d) if d < today else None
-        if m is not None:
-            parts.append(to_hours(m))
-        else:  # today, or yesterday's file isn't out yet: build the finished hours from ticks
-            rows = {}
-            for h in range(24):
-                hr = d + pd.Timedelta(hours=h)
-                if hr >= now:
-                    break
-                b = hour_bar(hr)
-                if b is None:
-                    break
-                if b:
-                    rows[hr] = b
-            if rows:
-                parts.append(pd.DataFrame.from_dict(rows, orient="index", columns=["open", "high", "low", "close"]))
-        d += pd.Timedelta(days=1)
+        nxt = max(nxt, old.index[-1] + pd.Timedelta(hours=1))
+    parts = [old] if len(old) else []
+    err = None
+    try:
+        d = nxt.normalize()
+        while d <= today:
+            # a whole past day still missing: one minute-candle file; otherwise hourly tick files
+            m = day_minutes(d) if d < today and nxt <= d else None
+            if m is not None:
+                parts.append(to_hours(m))
+            else:
+                rows = {}
+                for h in range(24):
+                    hr = d + pd.Timedelta(hours=h)
+                    if hr < nxt:
+                        continue
+                    if hr >= now:
+                        break
+                    b = hour_bar(hr)
+                    if b is None:
+                        break
+                    if b:
+                        rows[hr] = b
+                if rows:
+                    parts.append(pd.DataFrame.from_dict(rows, orient="index", columns=["open", "high", "low", "close"]))
+            d += pd.Timedelta(days=1)
+    except RuntimeError as e:  # keep what we have
+        err = e
+    if not parts:
+        raise err or RuntimeError("no gold bars")
     df = pd.concat([p for p in parts if len(p)]).sort_index()
     df = df[~df.index.duplicated(keep="last")]
     df = df[(df.index >= today - pd.Timedelta(days=days)) & (df.index < now)]
     df.index.name = "time"
     cache.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(cache)
+    if err:
+        print(f"feed: {err} (kept {len(df)} bars, last {df.index[-1]})", flush=True)
     return df

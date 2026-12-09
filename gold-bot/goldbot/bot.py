@@ -101,7 +101,18 @@ def cycle(state_dir: Path, cfg: dict, broker=None) -> dict:
     f = state_dir / "gold.json"
     old = json.loads(f.read_text()) if f.exists() else {}
     start = pd.Timestamp(old.get("started") or pd.Timestamp.now(tz="UTC").floor("h"))
-    bars = feed.update(state_dir / "xauusd_1h.csv", now=cfg.get("now"))
+    cache = state_dir / "xauusd_1h.csv"
+    try:
+        bars = feed.update(cache, now=cfg.get("now"))
+    except RuntimeError:
+        if not (broker and cache.exists()):
+            raise
+        bars = pd.read_csv(cache, index_col=0, parse_dates=True); bars.index = pd.to_datetime(bars.index, utc=True)
+    if broker and bars.index[-1] < pd.Timestamp.now(tz="UTC").floor("h") - pd.Timedelta(hours=1):
+        # Dukascopy is behind: fill the missing hours from IBKR's bid bars (within cents of Dukascopy's)
+        ib = broker.bars()
+        bars = pd.concat([bars, ib[ib.index > bars.index[-1]]])
+        bars.index.name = "time"; bars.to_csv(cache)
     p = compute(bars, start, cfg["equity"], cfg["risk"])
     p.update(started=_iso(start), mode=cfg["mode"], risk=cfg["risk"], equity_start=cfg["equity"],
              updated=time.time(), log=old.get("log", []))
