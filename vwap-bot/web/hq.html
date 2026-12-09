@@ -1162,7 +1162,7 @@ function space(){
   [floor, wall, bench, column, coreG].forEach(o=>o.visible=false);
   scene.background=new THREE.Color(0x01020a); scene.fog=null; sun.intensity=0; sun.castShadow=false;
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
-  scene.children.filter(o=>o.isHemisphereLight).forEach(h=>{ h.color.set(0x6070a0); h.groundColor.set(0x05060c); h.intensity=.35; });
+  scene.children.filter(o=>o.isHemisphereLight).forEach(h=>{ h.color.set(0x6070a0); h.groundColor.set(0x101425); h.intensity=.7; });
   HOME.pos.set(0,12,27); HOME.target.set(0,0,0); camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
   controls.minAzimuthAngle=-Infinity; controls.maxAzimuthAngle=Infinity; controls.maxDistance=55; controls.minDistance=4; controls.maxPolarAngle=Math.PI*.62;
   let q=3; const R=()=>((q=Math.imul(q^q>>>15,2246822519)+0x9e3779b9|0)>>>0)/4294967296;
@@ -1194,7 +1194,7 @@ function space(){
   const bhGlow=sprite(softTex,0xff8a3a,22,.35); BH.add(bhGlow);
   const heat=new THREE.PointLight(0xffb070, 420, 0, 2); BH.add(heat);
   // the asteroid belt between Tom and Eddie
-  const rock=new THREE.DodecahedronGeometry(.09,0), NB=900, belt=new THREE.InstancedMesh(rock, new THREE.MeshStandardMaterial({color:0x8a8478, roughness:.9, flatShading:true}), NB), m4=new THREE.Matrix4(), e=new THREE.Euler(), qq=new THREE.Quaternion(), v=new THREE.Vector3(), sc=new THREE.Vector3();
+  const rock=new THREE.DodecahedronGeometry(.05,0), NB=900, belt=new THREE.InstancedMesh(rock, new THREE.MeshStandardMaterial({color:0x7d7a76, roughness:.95, flatShading:true}), NB), m4=new THREE.Matrix4(), e=new THREE.Euler(), qq=new THREE.Quaternion(), v=new THREE.Vector3(), sc=new THREE.Vector3();
   const beltA=[...Array(NB)].map(()=>[R()*7, 8.1+R()*1.6, (R()-.5)*.5, .4+R()*1.6, R()*7]);
   beltA.forEach(([a,r,y,s,w],i)=>{ m4.compose(v.set(Math.cos(a)*r,y,Math.sin(a)*r), qq.setFromEuler(e.set(w,w*2,w)), sc.setScalar(s)); belt.setMatrixAt(i,m4); });
   scene.add(belt);
@@ -1213,7 +1213,7 @@ function space(){
     const atm=sprite(softTex,hold?0xffd9a0:0x6fb8ff,R0*3.4,.55); g.add(atm);
     const moons=[];
     if(hold){ const rt=cv(512,512,(x,w)=>{ const c=w/2; for(let r=c*.55;r<c;r+=2){ x.strokeStyle=`rgba(${220+R()*35|0},${195+R()*40|0},${150+R()*50|0},${(R()*.6+.15)*(r<c*.7||r>c*.93?.3:1)})`; x.lineWidth=2; x.beginPath(); x.arc(c,c,r,0,7); x.stroke(); } });
-      const ring=new THREE.Mesh(new THREE.PlaneGeometry(R0*4.4,R0*4.4), new THREE.MeshStandardMaterial({map:rt, transparent:true, side:THREE.DoubleSide, roughness:.8, depthWrite:false}));
+      const ring=new THREE.Mesh(new THREE.PlaneGeometry(R0*4.4,R0*4.4), new THREE.MeshBasicMaterial({map:rt, transparent:true, side:THREE.DoubleSide, depthWrite:false, opacity:.9, color:0xc9b89a}));
       ring.rotation.x=-Math.PI/2; const rg=new THREE.Group(); rg.rotation.z=.45; rg.add(ring); g.add(rg); }
     else ['SPY','QQQ','IWM','DIA','MDY','DAX'].forEach((s,i)=>{ const m=new THREE.Mesh(new THREE.SphereGeometry(.17,24,16), new THREE.MeshStandardMaterial({color:0x9aa3b5, roughness:.85, emissive:0xffc040, emissiveIntensity:0}));
       const glow=sprite(softTex,0xffc040,.9,0); m.add(glow); g.add(m); moons.push({m,glow,s,a:i/6*Math.PI*2,r:1.85+(i%2)*.35,tilt:(i-2.5)*.07}); });
