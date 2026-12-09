@@ -389,7 +389,7 @@ function render(){
   const ibsA = HQ.agents.find(a=>a.kind==='ibs');
   const RZ = S.ibs && S.ibs.length && S.ibs[S.ibs.length-1].mix!=null ? S.ibs[S.ibs.length-1] : null;
   const floor = RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
-  $('#heroLabel').textContent=rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} start`:'');
+  $('#heroLabel').textContent=rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
   $('#heroNote').textContent=RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
@@ -675,15 +675,18 @@ function rpPlay(on){
   $('#rpGo').textContent = on?'❚❚ Pause' : RP.rows.length && RP.i<RP.rows.length ? '▶ Resume' : '▶ Play';
 }
 function rpTruth(){
-  const s=RP.sum, P=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
-  let h=`<div class="k" style="color:var(--warn)">Simulated replay</div><p>Not the paper account. The real IBS 5-ETF rules on past daily prices: each decision uses only prices up to that day's close, IBS (exit at top half) + Turnaround Tuesday DAX on a €6,000 start (100% bot and 100% hold use the same €6,000). CFD costs: 5 bps per US buy and sell plus T-bill rate + 1.5%/yr while holding; DAX 12 bps per trade plus 4.5%/yr; no interest on idle cash. Hold = S&P 500 with dividends, in euros.</p>`;
+  const s=RP.sum, P=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%', E=v=>'€'+Math.round(v).toLocaleString();
+  let h=`<div class="k" style="color:var(--warn)">Simulated replay · your plan</div><p>Not the paper account. €3,000 for Tuesday Tom (IBS on 5 US ETFs + DAX Tuesday) and €3,000 for Steady Eddie (S&P 500 with dividends, in euros, whole SXR8 shares), then €50 + €50 every month, back to 50/50 every January. Decisions use only prices up to that day's close. Real costs for this account size: $1 per US order + spread + financing, €3 per DAX order, €3 per SXR8 purchase; no interest on idle cash. The comparison lines get the same deposits.</p>`;
   if(!s) return h+`<p>Pick a start and end date, then press Play.</p>`;
   if(RP.i<RP.rows.length) return h+`<p class="num">Day ${RP.i.toLocaleString()} of ${RP.rows.length.toLocaleString()}</p>`;
   const row=(k,f)=>`<tr><td>${k}</td>${['mix_','','hold_'].map(p=>`<td class="num" style="text-align:right">${f(p)}</td>`).join('')}</tr>`;
-  return h+`<table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">50/50 ★</th><th style="text-align:right">100% bot</th><th style="text-align:right">100% hold</th></tr>
-    ${row('Return',p=>P(s[p+'ret']))}${row('Per year',p=>P(s[p+'cagr']))}${row('Worst drop',p=>P(-s[p+'dd']))}${row('€6k became',p=>'€'+Math.round(6000*(1+s[p+'ret'])).toLocaleString())}</table>
-    <p class="note">Bot: ${s.trades.toLocaleString()} trades, ${Math.round(s.win_rate*100)}% wins, in the market ${Math.round(s.in_market*100)}% of days. 50/50 is put back to half-half every January.</p>
-    <p class="note">The rule was found on this same history, so the past looks better than the future will. No taxes.</p>`;
+  const yr=s.years.map(y=>`<tr><td>${y.year}</td>${['mix','bot','hold'].map(k=>`<td class="num ${y[k]<0?'neg':''}" style="text-align:right">${y[k]<0?'▼ ':''}${P(y[k])}</td>`).join('')}</tr>`).join('');
+  return h+`<table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">50/50 ★</th><th style="text-align:right">100% Tom</th><th style="text-align:right">100% Eddie</th></tr>
+    ${row('Put in',p=>E(s.put_in))}${row('Worth now',p=>E(s[p+'final']))}${row('Profit',p=>E(s[p+'final']-s.put_in))}${row('Per year*',p=>P(s[p+'cagr']))}${row('Worst drop',p=>P(-s[p+'dd']))}</table>
+    <p class="note">* yearly return on the money while it was in, deposits left out (money-weighted).</p>
+    <details><summary>Per year (▼ = losing year)</summary><table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">50/50</th><th style="text-align:right">Tom</th><th style="text-align:right">Eddie</th></tr>${yr}</table></details>
+    <p class="note">Tom: ${s.trades.toLocaleString()} trades, ${Math.round(s.win_rate*100)}% wins, in the market ${Math.round(s.in_market*100)}% of days.</p>
+    <p class="note">The rules were found on this same history, so the past looks better than the future will. No taxes.</p>`;
 }
 $('#rpGo').onclick=()=>RP.timer?rpPlay(false):(RP.rows.length&&RP.i<RP.rows.length?rpPlay(true):rpLoad());
 ['rpFrom','rpTo'].forEach(id=>$('#'+id).onchange=()=>{rpPlay(false);RP.rows=[];RP.sum=null;$('#rpGo').textContent='▶ Play'});
