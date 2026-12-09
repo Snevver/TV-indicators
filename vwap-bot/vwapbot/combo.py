@@ -266,6 +266,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
         bk["last"] = str(today)
         value = lambda: bk["cash"] + sum(pos[s] * px[s] for s in ETFS) / fx + pos["DAX"] * dax_px
         orders = bk["log"]; bk["log"] = []  # DAX orders since the last row
+        pre = list(orders)
         if sorted(s for s in ETFS if pos[s] > 0) != sorted(held):
             want = ibs_targets(held, value() * fx, px)
             for s, d in sorted(((s, want[s] - pos[s]) for s in ETFS), key=lambda kv: kv[1]):  # sells first
@@ -291,7 +292,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
         book_f.write_text(json.dumps(bk, indent=1))
     finally:
         ib.disconnect()
-    if not orders:
+    if orders == pre:  # nothing traded at 21:50 (earlier SXR8/DAX fills already got their own post)
         post(f"{today}: no trades today", f"IBS: " + ", ".join(f"{s} {v:.2f}" for s, v in val.items())
              + f". Holding: {', '.join(held + (['DAX'] if pos['DAX'] else [])) or 'cash'}. Total €{bk['equity'] + hold_v:,.0f} (put in €{bk.get('dep', 2 * START_EUR):,.0f}).", GREY)
     row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "start": bk.get("dep", 2 * START_EUR),
