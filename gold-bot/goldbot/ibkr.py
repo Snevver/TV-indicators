@@ -75,7 +75,9 @@ class PaperBroker:
         for key, o in want.items():
             if key in have:
                 continue
-            qty = self._qty(p["risk"] * eq, abs(o["entry"] - o["stop"]))
+            # size off Mr Gold's own notional account (GOLD_START_EQUITY + his results), not the
+            # paper balance: paper accounts start at 1M, which would make the results unrealistic
+            qty = self._qty(p["risk"] * p["equity"], abs(o["entry"] - o["stop"]))
             if not qty:
                 notes.append(f"skipped {key}: 0.5% risk buys less than the minimum size {self.min_size:g}")
                 continue

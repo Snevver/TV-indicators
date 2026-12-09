@@ -72,6 +72,7 @@ Safety that can't be switched off: the bot only accepts ports 4002 and 7497 (pap
 disconnects and stops if any account it sees doesn't start with `DU`. Prices for the signals
 still come from Dukascopy, so the rule is the same in both modes; IBKR fills will differ a little.
 
-Sizing: 0.5% risk on a small account is less than one ounce. If the paper account is small,
+Sizing uses Mr Gold's own account (`GOLD_START_EQUITY`, default $10,000, plus his results), not the
+IBKR paper balance (paper starts at 1M). 0.5% risk on a small account is less than one ounce. If the paper account is small,
 IBKR's minimum CFD size will block orders (the bot logs "skipped"). The `ibkr` mode is written
 but has not run against a real gateway yet: watch the first few orders by hand.
