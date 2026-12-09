@@ -1,11 +1,11 @@
 [Unit]
-Description=IBS bot - 5 index ETFs as CFDs, EUR 5k, IBKR PAPER (Alpaca for prices only)
+Description=Combo bot - IBS 5 US ETF CFDs + Turnaround Tuesday DAX, EUR 5k, IBKR PAPER
 After=network-online.target
 
 [Service]
 Environment=PYTHONUNBUFFERED=1
 WorkingDirectory=%h/tv-indicators/vwap-bot
-ExecStart=%h/.venvs/vwap-bot/bin/python run.py ibs-cfd
+ExecStart=%h/.venvs/vwap-bot/bin/python run.py combo
 Restart=always
 RestartSec=30
 

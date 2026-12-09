@@ -183,9 +183,9 @@ def cmd_ibs(a):
     run_ibs(STATE / "ibs.json")
 
 
-def cmd_ibs_cfd(a):
-    from vwapbot.ibs_cfd import run_ibs_cfd
-    run_ibs_cfd(STATE / "ibs.json", STATE / "ibs_cfd_book.json")
+def cmd_combo(a):
+    from vwapbot.combo import run_combo
+    run_combo(STATE / "ibs.json", STATE / "combo_book.json")
 
 
 def cmd_web(a):
@@ -215,7 +215,7 @@ def main():
     p = sub.add_parser("paper"); p.add_argument("--poll", type=int, default=10); p.add_argument("--once", action="store_true")
     p.set_defaults(f=cmd_paper)
     p = sub.add_parser("ibs"); p.set_defaults(f=cmd_ibs)
-    p = sub.add_parser("ibs-cfd"); p.set_defaults(f=cmd_ibs_cfd)
+    p = sub.add_parser("combo"); p.set_defaults(f=cmd_combo)
     p = sub.add_parser("web"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=6770)
     p.set_defaults(f=cmd_web)
     a = ap.parse_args()

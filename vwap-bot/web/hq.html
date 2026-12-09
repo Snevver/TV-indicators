@@ -360,7 +360,7 @@ function buildAgents(){
     if(S.demo && Demo.mode.__ibs) ({mode,label}=Demo.mode.__ibs);
     const inR=R.filter(r=>inRange(r.day));
     const total = inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
-    out.push({id:'__ibs', name:'IBS · 5 ETFs · CFD €5k', kind:'ibs', color:IBSCOL, mode, label,
+    out.push({id:'__ibs', name:'Combo · IBS + DAX Tuesday · €5k', kind:'ibs', color:IBSCOL, mode, label,
       line: z?`Last decision ${z.day}: ${z.orders.length?z.orders.join(', '):'no change'}`:'First decision at 15:50 New York time.',
       dayPnl: z&&prev ? z.equity-prev.equity : 0, total, rows:R.slice(-30), last:z||null});
   }
@@ -428,8 +428,8 @@ function renderDossier(ts){
 }
 function ibsBody(){
   const R=S.ibs;
-  const rule=`<div class="setup"><div><span>▸ Buy</span><span>ETF closes in bottom 10% of its day range</span></div><div><span>▸ Sell</span><span>ETF closes in top 20% of its day range</span></div><div><span>▸ Size</span><span>½ each (⅓ if 3+), never more than €5k, rest in cash</span></div><div><span>▸ When</span><span>once a day, 15:50 New York</span></div></div>`
-    +`<div class="chips">${['SPY','QQQ','IWM','DIA','MDY'].map(s=>`<span class="chip ${R.length&&R[R.length-1].held.includes(s)?'y':''}">${s}${R.length&&R[R.length-1].ibs&&R[R.length-1].ibs[s]!=null?' '+(+R[R.length-1].ibs[s]).toFixed(2):''}</span>`).join('')}</div>`;
+  const rule=`<div class="setup"><div><span>▸ Buy</span><span>ETF closes in bottom 10% of its day range</span></div><div><span>▸ Sell</span><span>ETF closes in top half of its day range</span></div><div><span>▸ Size</span><span>½ each (⅓ if 3+), never more than €5k, rest in cash</span></div><div><span>▸ When</span><span>once a day, 15:50 New York (21:50 NL)</span></div><div><span>▸ DAX</span><span>Monday 17:25: DAX below 40-day average → buy €5k DAX (EXS1 CFD), sell Wednesday 17:25</span></div></div>`
+    +`<div class="chips">${['SPY','QQQ','IWM','DIA','MDY','DAX'].map(s=>`<span class="chip ${R.length&&R[R.length-1].held.includes(s)?'y':''}">${s}${R.length&&R[R.length-1].ibs&&R[R.length-1].ibs[s]!=null?' '+(+R[R.length-1].ibs[s]).toFixed(2):''}</span>`).join('')}</div>`;
   if(!R.length) return `<div class="pnl">€0</div><div class="line">First decision at 15:50 New York time, as CFDs on the IBKR paper account. €5,000 pretend money, no leverage.</div>${rule}`;
   const a=R[0], z=R[R.length-1], pnl=z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.reduce((k,x)=>k+x.orders.length,0);
   const eq=R.map(r=>r.equity), sp=R.map(r=>a.equity*r.spy/a.spy);
@@ -483,7 +483,7 @@ function ibsLogRows(){
   if(!S.ibs) return [];
   return S.ibs.map((r,k)=>[r,k]).filter(([r])=>inRange(r.day) && r.orders.length).map(([r,k])=>{
     const prev=S.ibs[k-1];
-    const why=r.orders.map(o=>{const s=o.split(' ').pop(), v=r.ibs&&r.ibs[s]; return v!=null?`${s} IBS ${(+v).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':'> 0.80'}`:s}).join(' · ');
+    const why=r.orders.map(o=>{const s=o.split(' ').pop(), v=r.ibs&&r.ibs[s]; return v!=null?`${s} IBS ${(+v).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':'> 0.50'}`:(s==='DAX'?(o.startsWith('BUY')?'DAX Monday, below 40-day avg':'DAX Wednesday exit'):s)}).join(' · ');
     return {ibs:true, k, day:r.day, t:r.day+'T15:50:00', orders:r.orders, why, pnl: prev? r.equity-prev.equity : 0};
   });
 }
@@ -512,7 +512,7 @@ function showTrade(t){
 }
 function showIbs(k){
   const r=S.ibs[k], prev=S.ibs[k-1];
-  const kv=[['Agent','IBS · 5 ETFs · CFD €5k'],['Day',r.day+' · 15:50 New York'],['Orders',r.orders.join(', ')],['Holding after',r.held.join(', ')||'nothing (all cash)'],
+  const kv=[['Agent','Combo · IBS + DAX Tuesday · €5k'],['Day',r.day+' · 15:50 New York'],['Orders',r.orders.join(', ')],['Holding after',r.held.join(', ')||'nothing (all cash)'],
     ['Account',`$${Math.round(r.equity).toLocaleString()}`],['Day change',prev?`<span class="${cls(r.equity-prev.equity)}">${money(r.equity-prev.equity)}</span>`:'–'],['SPY',`$${r.spy}`]].map(([k,v])=>[k,k==='Day change'?v:esc(v)]);
   Object.entries(r.ibs||{}).forEach(([s,v])=>kv.push([`IBS ${esc(s)}`, `${(+v).toFixed(2)} ${v<0.1?'· in bottom 10% → buy zone':v>0.8?'· in top 20% → sell zone':''}`]));
   kv.push(['How IBS works','(close − low) ÷ (high − low) of the day. Near 0 = closed at the low.']);
@@ -655,7 +655,7 @@ function rpPlay(on){
 }
 function rpTruth(){
   const s=RP.sum, P=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
-  let h=`<div class="k" style="color:var(--warn)">Simulated replay</div><p>Not the paper account. The real IBS 5-ETF rules on past daily prices: each decision uses only prices up to that day's close, CFD costs (5 bps per buy and sell, financing at T-bill rate + 1.5%/yr while holding, no interest on idle cash), €5,000 start. SPY line is price only, no dividends.</p>`;
+  let h=`<div class="k" style="color:var(--warn)">Simulated replay</div><p>Not the paper account. The real IBS 5-ETF rules on past daily prices: each decision uses only prices up to that day's close, IBS (exit at top half) + Turnaround Tuesday DAX sharing one €5,000 account. CFD costs: 5 bps per US buy and sell plus T-bill rate + 1.5%/yr while holding; DAX 12 bps per trade plus 4.5%/yr; no interest on idle cash. SPY line is price only, no dividends.</p>`;
   if(!s) return h+`<p>Pick a start and end date, then press Play.</p>`;
   if(RP.i<RP.rows.length) return h+`<p class="num">Day ${RP.i.toLocaleString()} of ${RP.rows.length.toLocaleString()}</p>`;
   return h+`<div class="setup">${[['Return',P(s.ret)+' (SPY '+P(s.spy_ret)+')'],['Per year',P(s.cagr)+' (SPY '+P(s.spy_cagr)+')'],['Worst drop',P(-s.dd)+' (SPY '+P(-s.spy_dd)+')'],
