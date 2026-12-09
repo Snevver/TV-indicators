@@ -393,7 +393,7 @@ function render(){
   const floor = RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
   $('#heroLabel').textContent=rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
-  $('#heroNote').textContent=RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
+  $('#heroNote').textContent=RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':'Waiting for the first daily update (21:50 NL).';
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
   if(S.book==='replay'){ const T=RP.trades.filter(t=>t.exit<=S.day), w=T.filter(t=>t.ret>0), l=T.filter(t=>t.ret<=0), m=a=>a.length?a.reduce((k,t)=>k+t.ret,0)/a.length:0, P=v=>(v>=0?'+':'')+(v*100).toFixed(2)+'%';
     st.n=0; $('#tiles').innerHTML=[[T.length,'trades'],[pct(T.length?w.length/T.length:0),'win rate'],[`${w.length}/${l.length}`,'wins/losses'],
@@ -405,7 +405,8 @@ function render(){
   $('#roster').innerHTML=HQ.agents.map(a=>`<div class="ag ${a.id===S.sel?'sel':''}" data-agent="${esc(a.id)}" style="--c:${a.color}"><span class="dot"></span><div><div class="nm">${esc(a.name)}</div><div class="st">${esc(a.label)}</div></div><span class="pl ${cls(a.total)}">${money(a.total)}</span></div>`).join('');
   let tr=`<div class="k" style="color:var(--warn)">Reality check</div>`;
   if(st.n) tr+=`<p>Average win <b class="num">${money(st.aw)}</b>, average loss <b class="num">${money(st.al)}</b>: the options agent needs a <b>${pct(be)}</b> win rate to break even. It's at <b>${pct(st.wr)}</b> over ${st.n} trades${st.n<100?', too few to tell skill from luck':''}.</p>`;
-  else tr+=`<p>No options trades in this range yet.</p>`;
+  else if(RZ) tr+=`<p>Tuesday Tom ${money(RZ.mix_b-RZ.b_in)} and Steady Eddie ${money(RZ.mix_h-RZ.h_in)} on €${RZ.start.toLocaleString()} put in. Judge Tom only after months of paper trades: a few weeks are mostly luck. Eddie needs years, not days.</p>`;
+  else tr+=`<p>Nothing to judge yet.</p>`;
   const R=D.report;
   if(S.book==='backtest' && R) tr+=`<p>Search: <b>${R.trials_total.toLocaleString()}</b> combinations on ${esc(R.history)}, holdout from ${esc(R.holdout_from)}. <b>${R.passed}</b> passed every check.</p>`;
   if(S.book==='backtest') tr+=`<p class="note">Backtest option prices are modelled (flat volatility, spread, fees). Real fills differ.</p>`;
@@ -451,7 +452,7 @@ function ibsBody(){
   if(!R.length) return `<div class="pnl">€0</div><div class="line">First decision at 15:50 New York time, as CFDs on the IBKR paper account. €3,000 pretend money for the bot, €3,000 held in the S&P 500.</div>${rule}`;
   const a=R[0], z=R[R.length-1], pnl=z.mix!=null?z.mix_b-z.b_in:z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.reduce((k,x)=>k+x.orders.length,0);
   const eq=R.map(r=>r.equity), sp=R.map(r=>a.equity*r.spy/a.spy);
-  return `<div class="pnl ${cls(pnl)}">${money(pnl)}</div><div class="note">${n} orders · ${R.length} days since ${esc(a.day)}</div>
+  return `<div class="pnl ${cls(pnl)}">${money(pnl)}</div><div class="note">${n} order${n===1?'':'s'} · ${R.length} day${R.length===1?'':'s'} since ${esc(a.day)}</div>
     ${z.mix!=null ? (z.hold!=null ? lines(R.map(r=>[r.mix,r.equity,r.hold]),['var(--warn)',IBSCOL,'#d8d5ce'])+`<div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 ${money(z.mix-z.start)}</span><span><i style="background:${IBSCOL}"></i>100% bot ${money(z.equity-z.start)}</span><span><i style="background:#d8d5ce"></i>100% hold ${money(z.hold-z.start)}</span></div>` : lines(R.map(r=>[r.mix,r.mix_b,r.mix_h]),['var(--warn)',IBSCOL,'#b8b4ab'])+`<div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 ${money(z.mix-z.start)}</span><span><i style="background:${IBSCOL}"></i>Tuesday Tom ${money(z.mix_b-z.b_in)}</span><span><i style="background:#b8b4ab"></i>Steady Eddie ${money(z.mix_h-z.h_in)}</span></div>`)
       : duo(eq,sp)+`<div class="legend" style="margin-top:2px"><span><i style="background:${IBSCOL}"></i>bot account</span><span><i style="background:var(--faint)"></i>just holding SPY ${money(hold)}</span></div>`}
     <div class="line">Last: ${esc(z.day)} · ${z.orders.length?esc(z.orders.join(', ')):'no change'}</div>${rule}
@@ -904,13 +905,13 @@ class Agent {
   update(d){ this.d=d; this.mode=d.mode; this.drawScreen(); this.drawLetter(); this.drawPlacard(); this.drawGlass(); }
   drawLetter(){
     const {x,c,tex}=this.letter.userData.t, d=this.d; x.clearRect(0,0,c.width,c.height);
-    x.font=`700 64px ${MONO}`; const pw=x.measureText(money(d.dayPnl)).width;  // keep the title clear of the number
+    x.font=`700 64px ${MONO}`; const pw=x.measureText(money(d.total)).width;  // keep the title clear of the number
     const t=d.name.replace(/^#\d+\s*/,'').toUpperCase(); x.font=`800 150px ${SANS}`; x.letterSpacing='-6px';
     const fs=Math.max(40, Math.min(150, Math.floor(150*(c.width-pw-40)/x.measureText(t).width)));
     x.fillStyle=INK; x.textBaseline='alphabetic'; x.font=`800 ${fs}px ${SANS}`; x.letterSpacing=fs<150?'-2px':'-6px';
     x.fillText(t, 0, 160); x.letterSpacing='0px';
     x.font=`400 34px ${MONO}`; x.fillStyle=GREY; x.fillText(`NO. ${String(this.n).padStart(2,'0')}`, 6, 212);
-    x.textAlign='right'; x.font=`700 64px ${MONO}`; x.fillStyle=pnlCol(d.dayPnl); x.fillText(money(d.dayPnl), c.width-6, 160); x.textAlign='left';
+    x.textAlign='right'; x.font=`700 64px ${MONO}`; x.fillStyle=pnlCol(d.total); x.fillText(money(d.total), c.width-6, 160);  // same number as the roster x.textAlign='left';
     tex.needsUpdate=true;
   }
   drawPlacard(){
