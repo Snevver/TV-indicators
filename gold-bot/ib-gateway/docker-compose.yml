@@ -5,7 +5,7 @@ services:
   ib-gateway:
     image: ghcr.io/gnzsnz/ib-gateway:stable
     restart: unless-stopped
-    env_file: ${HOME}/.config/gold-bot/ibkr-login.env
+    env_file: /home/snevver/.config/gold-bot/ibkr-login.env
     environment:
       TRADING_MODE: paper
       READ_ONLY_API: "no"
