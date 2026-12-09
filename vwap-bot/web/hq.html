@@ -518,7 +518,7 @@ async function setBot(patch){
   render();
 }
 function unpick(){ document.body.classList.remove('picked'); window.dispatchEvent(new Event('hq:home')); }
-if(!/gallery|swamp/.test(location.pathname+location.search)){ document.body.classList.add('clean'); document.body.dataset.style='space'; }
+if(!/gallery|swamp/.test(location.pathname+location.search)){ document.body.classList.add('clean'); document.body.dataset.style='space'; document.querySelector('.brand small').textContent='TUESDAY TOM + STEADY EDDIE · PAPER'; }
 function selectAgent(id, from3d){
   if(!HQ.agents.find(a=>a.id===id)) return;
   S.sel=id; document.body.classList.add('picked'); render(); if(!from3d) window.dispatchEvent(new CustomEvent('hq:focus',{detail:{id}}));
