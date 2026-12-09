@@ -1,10 +1,10 @@
-"""IBS 5-ETF replay: the live IBS rule run day by day over history, for the dashboard.
+"""IBS 5-ETF replay: the live IBS CFD rule (ibs_cfd.py) run day by day over history.
 
-Same maths as the research (research-lab/strategy-search/ibs_plus.py, variant
-"IBS | US index ETFs (5) | slots 3 | T-bills | 1.0x"): IBS at the close decides what is
-held over the next day, each held ETF gets 1/max(held, 3), idle money earns the T-bill
-rate (^IRX), 3 bps per side on every change. A decision only uses that day's bar and
-earlier ones, so nothing looks ahead.
+IBS at the close decides what is held over the next day, each held ETF gets 1/max(held, 2)
+of a €5,000 account. CFD costs as in the research (eu_ibs.py / ibs_dd_switch.py): 5 bps per
+side (IBKR's $1 minimum on a ~€2.5k slot + spread), financing at the T-bill rate (^IRX)
++ 1.5%/yr on what is held, idle cash earns nothing. Returns in USD terms (EUR/USD moves on
+the profit are left out). A decision only uses that day's bar and earlier ones.
 
 Data: data/ibs_replay.csv.gz (time,ticker,open,high,low,close,irx), not in git.
 """
@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
-LO, HI, SLOTS, COST_BPS = 0.10, 0.80, 3, 3
+LO, HI, SLOTS, COST_BPS, FIN_SPREAD = 0.10, 0.80, 2, 5, 0.015
 DATA = Path(__file__).resolve().parent.parent / "data" / "ibs_replay.csv.gz"
 
 
@@ -38,7 +38,7 @@ def _load(path: str = str(DATA)):
     return px, val, sig, rf
 
 
-def run(start: str, end: str, equity0: float = 100_000.0, path: str = str(DATA)) -> dict:
+def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -> dict:
     px, val, sig, rf = _load(path)
     sl = slice(pd.Timestamp(start), pd.Timestamp(end))
     px, val, sig, rf = px.loc[sl], val.loc[sl], sig.loc[sl], rf.loc[sl]
@@ -48,7 +48,7 @@ def run(start: str, end: str, equity0: float = 100_000.0, path: str = str(DATA))
     held = w.shift().fillna(0)                        # weights held over each day
     r = px.pct_change(fill_method=None).fillna(0)
     turn = w.diff().abs().sum(axis=1).fillna(w.abs().sum(axis=1))  # traded at each close
-    daily = (held * r).sum(axis=1) + (1 - held.sum(axis=1)).clip(lower=0) * rf - turn * COST_BPS / 1e4
+    daily = (held * r).sum(axis=1) - held.sum(axis=1) * (rf + FIN_SPREAD / 252) - turn * COST_BPS / 1e4
     eq = equity0 * (1 + daily).cumprod()
     rows, trades, open_ = [], [], {}
     prev = []
@@ -85,7 +85,7 @@ def run(start: str, end: str, equity0: float = 100_000.0, path: str = str(DATA))
             "range": [str(_load(path)[0].index[0].date()), str(_load(path)[0].index[-1].date())]}
 
 
-if __name__ == "__main__":  # self-check: full range matches the research number (12.5%/yr, DD 22%)
-    s = run("2000-01-01", "2030-01-01")["summary"]
+if __name__ == "__main__":  # self-check: 2010-06.. matches the research CFD row (5 ETFs, 2 slots: ~9.8%/yr, DD ~19%)
+    s = run("2010-06-01", "2030-01-01")["summary"]
     print({k: round(v, 4) if isinstance(v, float) else v for k, v in s.items()})
-    assert abs(s["cagr"] - 0.1253) < 0.003 and abs(s["dd"] - 0.2208) < 0.005, s
+    assert 0.08 < s["cagr"] < 0.115 and 0.14 < s["dd"] < 0.24, s

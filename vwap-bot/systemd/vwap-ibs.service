@@ -1,0 +1,13 @@
+[Unit]
+Description=IBS bot - 5 index ETFs as CFDs, EUR 5k, IBKR PAPER (Alpaca for prices only)
+After=network-online.target
+
+[Service]
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=%h/tv-indicators/vwap-bot
+ExecStart=%h/.venvs/vwap-bot/bin/python run.py ibs-cfd
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
