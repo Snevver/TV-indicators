@@ -368,9 +368,9 @@ function buildAgents(){
     const total = z && z.mix!=null ? z.mix_b-z.b_in : inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
     out.push({id:'__ibs', name:'Tuesday Tom', kind:'ibs', color:IBSCOL, mode, label,
       line: z?`Last decision ${z.day}: ${z.orders.length?z.orders.join(', '):'no change'}`:'First decision at 15:50 New York time.',
-      dayPnl: z&&prev ? z.equity-prev.equity : 0, total, rows:R.slice(-30), last:z||null});
+      dayPnl: z&&prev ? z.equity-prev.equity : z&&z.mix!=null ? z.mix_b-z.b_in : 0, total, rows:R.slice(-30), last:z||null});
     if(z && z.mix!=null) out.push({id:'__hold', name:'Steady Eddie', kind:'hold', color:'#b8b4ab', mode:'trade', label:'HOLDING S&P 500',
-      line:'Half the money, never sells. S&P 500 with dividends, in euros (like SXR8). Topped up or trimmed back to half every January.', dayPnl: prev ? z.mix_h-prev.mix_h : 0,
+      line:'Half the money, never sells. S&P 500 with dividends, in euros (like SXR8). Topped up or trimmed back to half every January.', dayPnl: prev ? z.mix_h-prev.mix_h : z.mix_h-z.h_in,  // first day: change since the start
       total: z.mix_h-z.h_in, bars:[], todayTrades:[],
       trend: S.book==='replay' ? R.slice(-260).map(r=>r.hold) : (S.sxr8||[]), trendLabel: S.book==='replay' ? 'S&P 500 IN EUROS · LAST YEAR (SIMULATED)' : 'SXR8 · S&P 500 IN EUROS · LAST 4 MONTHS'});
   }
