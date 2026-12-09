@@ -1,4 +1,6 @@
-"""Combo bot: IBS on 5 US ETF CFDs + Turnaround Tuesday DAX, one €5,000 pretend account, IBKR PAPER only.
+"""50/50 setup on IBKR PAPER: €3,000 combo bot (IBS on 5 US ETF CFDs + Turnaround Tuesday DAX)
+next to €3,000 simply held in the S&P 500 (SXR8, iShares Core S&P 500 UCITS, accumulating).
+Every January (first weekday, 17:25 Berlin) both halves go back to 50/50.
 
 Leg 1, IBS (decided 15:50 New York, every US trading day):
   IBS = (price - day low) / (day high - day low) per ETF (SPY, QQQ, IWM, DIA, MDY)
@@ -41,7 +43,7 @@ from .paper import Alpaca
 
 ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
 LO, HI, SLOTS = 0.10, 0.50, 2
-START_EUR = 5000.0
+START_EUR = 3000.0  # per half; total €6,000
 FIN_USD, FIN_EUR = 0.05, 0.045  # ponytail: fixed estimates (benchmark + 1.5%); the real rates drift
 TT_MA, TT_AT = 40, (17, 25)     # Berlin time, 5 min before the Xetra close auction
 BER = "Europe/Berlin"
@@ -131,8 +133,57 @@ def trade(ib, c, qty: int, ref: str) -> tuple[int, float, float]:
 
 
 def load_book(f: Path) -> dict:
-    return json.loads(f.read_text()) if f.exists() else {"cash": START_EUR, "fees": 0.0, "fin": 0.0,
+    return json.loads(f.read_text()) if f.exists() else {"cash": START_EUR, "fees": 0.0, "fin": 0.0, "in": START_EUR,
                                                          "last": None, "equity": START_EUR, "tt": None, "log": []}
+
+
+def hold_file(book_f: Path) -> Path:
+    return book_f.with_name("hold_book.json")
+
+
+def load_hold(f: Path) -> dict:
+    return json.loads(f.read_text()) if f.exists() else {"qty": 0, "cash": START_EUR, "fees": 0.0, "in": START_EUR, "rebal": None}
+
+
+def sxr8(ib):
+    from ib_async import Stock
+    c = Stock("SXR8", "SMART", "EUR", primaryExchange="IBIS")
+    if not ib.qualifyContracts(c):
+        raise RuntimeError("IBKR has no SXR8")
+    return c
+
+
+def hold_step(book_f: Path) -> list[str]:
+    """Xetra hours. First run: buy SXR8 for the hold half. First weekday of January: back to 50/50."""
+    today = pd.Timestamp.now(tz=BER).date()
+    bk, hf = load_book(book_f), hold_file(book_f)
+    hb = load_hold(hf)
+    _, px = yahoo("SXR8.DE")
+    rebal = today.month == 1 and hb["rebal"] != today.year and hb["qty"]
+    if hb["qty"] and not rebal:
+        return []
+    ib, acct = connect()
+    done = []
+    try:
+        c = sxr8(ib)
+        if rebal:  # move money between the halves on paper, then trade SXR8 to match
+            move = (bk["equity"] + hb["cash"] + hb["qty"] * px) / 2 - (hb["cash"] + hb["qty"] * px)
+            bk["cash"] -= move; bk["in"] -= move; bk["equity"] -= move
+            hb["cash"] += move; hb["in"] += move; hb["rebal"] = today.year
+        want = math.floor((hb["cash"] + hb["qty"] * px) / px) - hb["qty"]
+        if want > 0 and want * px > hb["cash"]:
+            want -= 1
+        if want:
+            q, p, fee = trade(ib, c, want, f"hold:{today}")
+            hb["cash"] -= q * p + fee; hb["qty"] += q; hb["fees"] += fee
+            if q:
+                done.append(f"{'BUY' if q > 0 else 'SELL'} {abs(q)} SXR8")
+        bk["log"] += done
+        hf.write_text(json.dumps(hb, indent=1)); book_f.write_text(json.dumps(bk, indent=1))
+        print(f"HOLD {today}: {done or 'nothing'} (SXR8 {px}, {hb['qty']} held, cash €{hb['cash']:.2f})", flush=True)
+    finally:
+        ib.disconnect()
+    return done
 
 
 def tt_step(book_f: Path) -> list[str]:
@@ -187,6 +238,8 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
                 held.append(s)
         fx = eurusd(ib)
         dax_px = yahoo("EXS1.DE")[1] if pos["DAX"] else 0.0
+        hb = load_hold(hold_file(book_f))
+        hold_v = hb["cash"] + hb["qty"] * (yahoo("SXR8.DE")[1] if hb["qty"] else 0.0)
         if bk["last"]:
             fin = sum(pos[s] * px[s] for s in ETFS) / fx * FIN_USD / 360 * (pd.Timestamp(today) - pd.Timestamp(bk["last"])).days
             bk["cash"] -= fin; bk["fin"] += fin
@@ -207,7 +260,9 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
         book_f.write_text(json.dumps(bk, indent=1))
     finally:
         ib.disconnect()
-    row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val,
+    row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "start": 2 * START_EUR,
+           "mix_b": bk["equity"], "mix_h": round(hold_v, 2), "mix": round(bk["equity"] + hold_v, 2), "b_in": round(bk["in"], 2), "h_in": round(hb["in"], 2),
+           "hold_qty": hb["qty"], "hold_fees": round(hb["fees"], 2),
            "held": held + (["DAX"] if pos["DAX"] else []), "qty": {s: q for s, q in pos.items() if q},
            "orders": orders, "eurusd": round(fx, 5), "fees_eur": round(bk["fees"], 2), "fin_eur": round(bk["fin"], 2)}
     rows = json.loads(log.read_text()) if log.exists() else []
@@ -218,7 +273,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
 
 def run_combo(log: Path, book_f: Path, poll: int = 20):
     api = Alpaca("IBS_")  # market data only; no Alpaca orders
-    print(f"Combo loop started (IBKR PAPER, IBS on {', '.join(ETFS)} + Turnaround Tuesday DAX, €{START_EUR:,.0f})", flush=True)
+    print(f"50/50 loop started (IBKR PAPER): combo bot €{START_EUR:,.0f} (IBS on {', '.join(ETFS)} + Turnaround Tuesday DAX) + hold SXR8 €{START_EUR:,.0f}", flush=True)
     rows = json.loads(log.read_text()) if log.exists() else []
     done_ibs = rows[-1]["day"] if rows else None  # a restart never trades twice in one day
     done_tt = None
@@ -226,6 +281,7 @@ def run_combo(log: Path, book_f: Path, poll: int = 20):
         try:
             ber = pd.Timestamp.now(tz=BER)
             if done_tt != ber.date() and ber.dayofweek < 5 and (ber.hour, ber.minute) >= TT_AT and ber.hour < 18:
+                hold_step(book_f)
                 b = load_book(book_f)
                 if ber.dayofweek == 0 or b.get("tt"):  # only Mondays, or while a DAX trade is open
                     tt_step(book_f)

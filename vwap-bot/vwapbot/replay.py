@@ -54,7 +54,7 @@ def _load(path: str = str(DATA)):
     return px, val, sig, rf, tt, hold
 
 
-def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -> dict:
+def run(start: str, end: str, equity0: float = 6_000.0, path: str = str(DATA)) -> dict:
     px, val, sig, rf, tt, hold = _load(path)
     full = px.index
     sl = slice(pd.Timestamp(start), pd.Timestamp(end))
@@ -75,10 +75,13 @@ def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -
     hq = equity0 * hold / hold.iloc[0]
     # 50/50 bot + hold, back to 50/50 on the first trading day of each year
     mix, v, ep, hp = [], equity0, eq.shift().fillna(equity0), hq.shift().fillna(equity0)
+    b_in = h_in = equity0 / 2; last = None
     for _, g in pd.DataFrame({"b": eq, "h": hq}).groupby(eq.index.year):
-        part = pd.DataFrame({"b": v / 2 * g.b / ep[g.index[0]], "h": v / 2 * g.h / hp[g.index[0]]})
-        mix.append(part); v = part.iloc[-1].sum()
-    halves = pd.concat(mix); mx = halves.sum(axis=1)
+        if last is not None:  # January: money moved between the halves counts as paid in / taken out
+            b_in += v / 2 - last.b; h_in += v / 2 - last.h
+        part = pd.DataFrame({"b": v / 2 * g.b / ep[g.index[0]], "h": v / 2 * g.h / hp[g.index[0]], "b_in": b_in, "h_in": h_in})
+        mix.append(part); last = part.iloc[-1]; v = last.b + last.h
+    halves = pd.concat(mix); mx = halves.b + halves.h
     buys = {on(m): m for m, _, _ in tt}
     sells = {on(wd): (m, wd, x) for m, wd, x in tt}
     rows, trades, open_, prev, dax = [], [], {}, [], False
@@ -101,7 +104,8 @@ def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -
             orders.append("BUY DAX"); dax = True
         rows.append({"day": str(day.date()), "equity": round(float(eq.iloc[i]), 2), "spy": round(float(px.at[day, "SPY"]), 2),
                      "hold": round(float(hq.iloc[i]), 2), "mix": round(float(mx.iloc[i]), 2),
-                     "mix_b": round(float(halves.b.iloc[i]), 2), "mix_h": round(float(halves.h.iloc[i]), 2),
+                     "mix_b": round(float(halves.b.iloc[i]), 2), "mix_h": round(float(halves.h.iloc[i]), 2), "start": equity0,
+                     "b_in": round(float(halves.b_in.iloc[i]), 2), "h_in": round(float(halves.h_in.iloc[i]), 2),
                      "ibs": {t: (None if pd.isna(val.at[day, t]) else round(float(val.at[day, t]), 3)) for t in ETFS},
                      "held": now + (["DAX"] if dax else []), "orders": orders})
         prev = now
