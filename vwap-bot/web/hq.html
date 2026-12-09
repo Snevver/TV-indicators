@@ -304,7 +304,7 @@ function rangeLabel(){  // replay: the chosen dates; live: the range buttons
   if(S.book==='replay') return R.length?`Simulated · ${R[0].day} → ${R[R.length-1].day}`:'Simulated replay';
   return (S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+' · 50/50';
 }
-function allDays(){ const d = new Set([...(S.data.days||[]), ...S.data.trades.map(t=>t.day)]); return [...d].sort(); }
+function allDays(){ const d = new Set([...(S.data.days||[]), ...S.data.trades.map(t=>t.day), ...(S.ibs||[]).map(r=>r.day)]); return [...d].sort(); }
 function inRange(day){
   if(S.range==='All') return true;
   if(S.range==='Day') return day===S.day;

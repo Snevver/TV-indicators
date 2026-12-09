@@ -66,7 +66,8 @@ def make_handler(books: dict[str, Path]):
                 })
             if u.path == "/api/ibs":
                 f = books["paper"].parent / "ibs.json"
-                return self._json(json.loads(f.read_text()) if f.exists() else [])
+                rows = json.loads(f.read_text()) if f.exists() else []
+                return self._json(rows + _now_row(books["paper"].parent, rows))
             if u.path == "/api/replay":  # IBS 5-ETF replay over history (simulated, not the paper account)
                 from . import replay
                 try:
@@ -102,6 +103,32 @@ def make_handler(books: dict[str, Path]):
             self._json({"error": "not found"}, 404)
 
     return H
+
+
+_px_cache: dict = {}
+
+
+def _now_row(state, rows) -> list:
+    """Between daily updates: today's value of both halves from their books (no trading), so Tom and
+    Eddie are on the floor from the start. Marked live=True; the bot never reads it."""
+    import time
+    import pandas as pd
+    bf, hf = state / "combo_book.json", state / "hold_book.json"
+    today = str(pd.Timestamp.now(tz="Europe/Amsterdam").date())
+    if not (bf.exists() and hf.exists()) or (rows and rows[-1]["day"] == today):
+        return []
+    bk, hb = json.loads(bf.read_text()), json.loads(hf.read_text())
+    if time.time() - _px_cache.get("t", 0) > 600:
+        try:
+            from .combo import yahoo
+            _px_cache.update(t=time.time(), px=yahoo("SXR8.DE")[1])
+        except Exception:
+            _px_cache["t"] = time.time()
+    hv = hb["cash"] + hb["qty"] * _px_cache.get("px", 0)
+    last = rows[-1] if rows else {}
+    return [dict(last, day=today, live=True, equity=bk["equity"], mix_b=bk["equity"], mix_h=round(hv, 2), mix=round(bk["equity"] + hv, 2),
+                 b_in=bk["in"], h_in=hb["in"], start=bk.get("dep", 6000.0), hold_qty=hb["qty"], orders=[],
+                 spy=last.get("spy", 0), ibs=last.get("ibs", {}), held=last.get("held", []))]
 
 
 def serve(books: dict[str, Path], host: str = "127.0.0.1", port: int = 6770):
