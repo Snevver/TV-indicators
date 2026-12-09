@@ -71,9 +71,10 @@ def cfds(ib) -> dict:
 
 
 def eurusd(ib) -> float:
-    from ib_async import Forex
-    b = ib.reqHistoricalData(Forex("EURUSD"), "", "2 D", "1 hour", "MIDPOINT", False)
-    return float(b[-1].close)
+    """USD per EUR from the account's own exchange rate (paper has no forex data permission)."""
+    v = [x for x in ib.accountValues() if x.tag == "ExchangeRate" and x.currency in ("USD", "EUR")]
+    r = {x.currency: float(x.value) for x in v}
+    return r.get("EUR", 1.0) / r["USD"]  # base EUR: EUR=1, USD=EUR per USD
 
 
 def step(api: Alpaca, log: Path, book_f: Path) -> dict:
