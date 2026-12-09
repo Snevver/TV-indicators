@@ -31,6 +31,8 @@ def _get(url: str) -> bytes | None:
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
+            if e.code == 429:  # rate limited: retrying now only extends the block; the bot tries again later
+                raise RuntimeError("Dukascopy rate limit (HTTP 429), will retry in a few minutes") from None
             time.sleep(2 * (attempt + 1))
         except (urllib.error.URLError, TimeoutError, lzma.LZMAError):
             time.sleep(2 * (attempt + 1))
