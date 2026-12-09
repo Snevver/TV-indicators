@@ -802,7 +802,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(SWAMP?0x9fb39a:0xd8d5ce);
 scene.fog = SWAMP ? new THREE.FogExp2(0x8ea595, .03) : new THREE.Fog(0xd8d5ce, 22, 60);
 if(SWAMP){ scene.background.set(0x8ea595); renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05; }
-const swampTick=[];  // per-frame animations of the swamp (mist, fireflies, flowers)
+const swampTick=[], WALLINK=SWAMP?'#eef3df':INK, WALLGREY=SWAMP?'#c5d1b5':GREY;  // per-frame animations of the swamp (mist, fireflies, flowers)
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
 const HOME = { pos:new THREE.Vector3(0, 3.9, 7.2), target:new THREE.Vector3(0, 3.1, -8) };
 camera.position.copy(HOME.pos);
@@ -964,7 +964,7 @@ class Agent {
     this.id=d.id; this.n=n; this.mode='scan'; this.react=null; this.reactT=0; this.t=Math.random()*9;
     const g=this.root=new THREE.Group();
     // the wall display, framed in black steel
-    const frame=mesh(new THREE.BoxGeometry(4.5,2.7,.14), BODY, g, [0,4.4,WALLZ+.07]);
+    const frame=mesh(new THREE.BoxGeometry(4.5,2.7,.14), SWAMP?WOOD:BODY, g, [0,4.4,WALLZ+.07]);
     this.screen=board(4.3,2.5,1376,800); this.screen.position.set(0,4.4,WALLZ+.145); g.add(this.screen);
     // wall lettering above the display, and the museum placard beside it
     this.letter=board(4.5,.9,1152,230,{transparent:true}); this.letter.position.set(0,6.3,WALLZ+.01); g.add(this.letter);
@@ -1024,10 +1024,10 @@ class Agent {
     x.font=`700 64px ${MONO}`; const pw=x.measureText(money(d.total)).width;  // keep the title clear of the number
     const t=d.name.replace(/^#\d+\s*/,'').toUpperCase(); x.font=`800 150px ${SANS}`; x.letterSpacing='-6px';
     const fs=Math.max(40, Math.min(150, Math.floor(150*(c.width-pw-40)/x.measureText(t).width)));
-    x.fillStyle=INK; x.textBaseline='alphabetic'; x.font=`800 ${fs}px ${SANS}`; x.letterSpacing=fs<150?'-2px':'-6px';
+    x.fillStyle=WALLINK; x.textBaseline='alphabetic'; x.font=`800 ${fs}px ${SANS}`; x.letterSpacing=fs<150?'-2px':'-6px';
     x.fillText(t, 0, 160); x.letterSpacing='0px';
-    x.font=`400 34px ${MONO}`; x.fillStyle=GREY; x.fillText(`NO. ${String(this.n).padStart(2,'0')}`, 6, 212);
-    x.textAlign='right'; x.font=`700 64px ${MONO}`; x.fillStyle=pnlCol(d.total); x.fillText(money(d.total), c.width-6, 160);  // same number as the roster x.textAlign='left';
+    x.font=`400 34px ${MONO}`; x.fillStyle=WALLGREY; x.fillText(`NO. ${String(this.n).padStart(2,'0')}`, 6, 212);
+    x.textAlign='right'; x.font=`700 64px ${MONO}`; x.fillStyle=d.total<0?RED:WALLINK; x.fillText(money(d.total), c.width-6, 160); x.textAlign='left';  // same number as the roster
     tex.needsUpdate=true;
   }
   drawPlacard(){
@@ -1144,11 +1144,15 @@ function wrap(x,s,X,Y,W,lh,max){ const words=String(s||'').split(' '); let line=
 const coreG=new THREE.Group(); coreG.position.set(0,0,-8.5); scene.add(coreG);
 const plinth=mesh(new THREE.BoxGeometry(1.1,1.1,1.1), conc, coreG, [0,.55,0]);
 const cube=mesh(new THREE.BoxGeometry(.62,.62,.62), BODY, coreG, [0,1.55,0]); cube.rotation.set(.62,0,.78);
+if(SWAMP){  // a mossy boulder with a glowing lantern instead of plinth and cube
+  plinth.geometry=new THREE.SphereGeometry(.85,40,28); plinth.scale.set(1.25,.62,1); plinth.position.y=.3; plinth.material=new THREE.MeshStandardMaterial({color:0x56653f, roughness:.95});
+  cube.geometry=new THREE.SphereGeometry(.16,32,20); cube.material=new THREE.MeshStandardMaterial({color:0xffe9a0, emissive:0xffc760, emissiveIntensity:2.2}); cube.position.y=1.05; cube.castShadow=false;
+  const glow=new THREE.PointLight(0xffc977, 6, 9, 1.6); glow.position.y=1.1; coreG.add(glow); }
 const floorLetter=board(2.9,1.29,900,400,{transparent:true}); floorLetter.position.set(0,7.25,WALLZ+.01); scene.add(floorLetter);
 function drawFloor(v){
   const {x,c,tex}=floorLetter.userData.t; x.clearRect(0,0,c.width,c.height); x.textAlign='center';
-  x.font=`400 36px ${MONO}`; x.fillStyle=GREY; x.fillText(rangeLabel().toUpperCase(), c.width/2, 60);
-  x.font=`800 170px ${SANS}`; x.letterSpacing='-6px'; x.fillStyle=pnlCol(v); x.fillText(money(v), c.width/2, 250); x.letterSpacing='0px';
+  x.font=`400 36px ${MONO}`; x.fillStyle=WALLGREY; x.fillText(rangeLabel().toUpperCase(), c.width/2, 60);
+  x.font=`800 170px ${SANS}`; x.letterSpacing='-6px'; x.fillStyle=v<0?RED:WALLINK; x.fillText(money(v), c.width/2, 250); x.letterSpacing='0px';
   tex.needsUpdate=true;
 }
 
