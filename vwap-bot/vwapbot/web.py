@@ -85,7 +85,7 @@ def make_handler(books: dict[str, Path]):
                     return self._json({"error": str(e)}, 400)
             if u.path == "/api/bars":
                 return self._json(s.bars(q.get("day", "")))
-            if u.path in ("/", "/hq", "/index.html", "/gallery"):
+            if u.path in ("/", "/hq", "/index.html", "/gallery", "/swamp"):
                 return self._file(WEB / "hq.html")
             if u.path == "/classic":
                 return self._file(WEB / "index.html")

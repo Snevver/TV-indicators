@@ -796,13 +796,13 @@ const INK='#111111', RED='#ff2d1a', PAPER='#f4f2ed', GREY='#6d6a64', LIGHT='#bdb
 const SANS='Archivo,system-ui,sans-serif', MONO='"Space Mono",ui-monospace,monospace';
 const money = v => (v<0?'-':'+') + '€' + Math.abs(Math.round(v)).toLocaleString();
 const pnlCol = v => v<0?RED:INK;
-const SWAMP = !/gallery/.test(location.pathname+location.search);  // the swamp is home; the concrete gallery lives at /gallery
+const ROUTE = location.pathname+location.search, SWAMP = /swamp/.test(ROUTE), SPACE = !SWAMP && !/gallery/.test(ROUTE);  // space is home; /swamp and /gallery keep the older looks
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(SWAMP?0x9fb39a:0xd8d5ce);
 scene.fog = SWAMP ? new THREE.FogExp2(0x8ea595, .03) : new THREE.Fog(0xd8d5ce, 22, 60);
 if(SWAMP){ scene.background.set(0x8ea595); renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05; }
-const swampTick=[], WALLINK=SWAMP?'#eef3df':INK, WALLGREY=SWAMP?'#c5d1b5':GREY;  // per-frame animations of the swamp (mist, fireflies, flowers)
+const swampTick=[], WALLINK=SWAMP?'#eef3df':SPACE?'#eaf0ff':INK, WALLGREY=SWAMP?'#c5d1b5':SPACE?'#8fa3d6':GREY;  // per-frame animations of the swamp (mist, fireflies, flowers)
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
 const HOME = { pos:new THREE.Vector3(0, 3.9, 7.2), target:new THREE.Vector3(0, 3.1, -8) };
 camera.position.copy(HOME.pos);
@@ -1103,7 +1103,7 @@ class Agent {
     tex.needsUpdate=true;
   }
   burst(kind){
-    this.react=kind; this.reactT=0; this.pts.visible=true; this.pts.material.color.set(kind==='win'?0x111111:0xff2d1a);
+    this.react=kind; this.reactT=0; this.pts.visible=true; this.pts.material.color.set(kind==='win'?(SPACE?0xffd36a:0x111111):0xff2d1a);
     for(let i=0;i<this.P;i++){ const a=Math.random()*Math.PI*2, s=kind==='win'?1+Math.random()*1.6:.3+Math.random()*.6;
       this.pp.set([Math.cos(a)*.2, 2.0, Math.sin(a)*.2], i*3); this.pv.set([Math.cos(a)*s*.6, kind==='win'?2.4+Math.random()*2.4:Math.random()*.8, Math.sin(a)*s*.6], i*3); this.pl[i]=1; }
     this.drawGlass();
@@ -1156,6 +1156,92 @@ function drawFloor(v){
   tex.needsUpdate=true;
 }
 
+// ---------- SPACE: a black hole at the centre, Tom and Eddie as planets on their orbits, holo screens above them
+let planetFor=()=>{};
+function space(){
+  [floor, wall, bench, column, coreG].forEach(o=>o.visible=false);
+  scene.background=new THREE.Color(0x01020a); scene.fog=null; sun.intensity=0; sun.castShadow=false;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
+  scene.children.filter(o=>o.isHemisphereLight).forEach(h=>{ h.color.set(0x6070a0); h.groundColor.set(0x05060c); h.intensity=.35; });
+  HOME.pos.set(0,9.5,25); HOME.target.set(0,0,0); camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
+  controls.minAzimuthAngle=-Infinity; controls.maxAzimuthAngle=Infinity; controls.maxDistance=55; controls.minDistance=4; controls.maxPolarAngle=Math.PI*.62;
+  let q=3; const R=()=>((q=Math.imul(q^q>>>15,2246822519)+0x9e3779b9|0)>>>0)/4294967296;
+  const cv=(w,h,draw)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; draw(c.getContext('2d'),w,h); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t; };
+  const softTex=cv(128,128,(x)=>{ const g=x.createRadialGradient(64,64,0,64,64,64); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.25,'rgba(255,255,255,.5)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,128,128); });
+  const sprite=(tex,col,size,op=1)=>{ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, color:col, transparent:true, opacity:op, depthWrite:false, blending:THREE.AdditiveBlending})); s.scale.setScalar(size); return s; };
+  // stars: three layers of points on a big sphere, plus nebula clouds
+  [[5000,.35,0xffffff],[1200,.8,0xcfe0ff],[300,1.5,0xfff0d0]].forEach(([n,sz,col])=>{ const p=new Float32Array(n*3);
+    for(let i=0;i<n;i++){ const u=R()*2-1, a=R()*Math.PI*2, r=160+R()*60, s=Math.sqrt(1-u*u); p.set([Math.cos(a)*s*r, u*r, Math.sin(a)*s*r], i*3); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3));
+    scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:col, size:sz, map:softTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, sizeAttenuation:true}))); });
+  [[0x6a2bd0,-80,30,-120,140],[0x1f6fd0,110,-20,-90,120],[0xd03a8a,-40,-50,130,110],[0x2ab0c0,60,60,120,90]].forEach(([c,x,y,z,s])=>{ const n=sprite(softTex,c,s,.22); n.position.set(x,y,z); scene.add(n); });
+  const far=sprite(softTex,0xffe2c0,18,.5); far.position.set(-120,40,-150); scene.add(far);   // a distant galaxy
+  // the black hole: an event horizon, a hot spinning disk, a photon ring and the lensed back of the disk
+  const BH=new THREE.Group(); scene.add(BH);
+  BH.add(new THREE.Mesh(new THREE.SphereGeometry(1.3,48,32), new THREE.MeshBasicMaterial({color:0x000000})));
+  const diskTex=cv(1024,1024,(x,w)=>{ const c=w/2;
+    const g=x.createRadialGradient(c,c,c*.26,c,c,c); g.addColorStop(0,'rgba(255,250,235,1)'); g.addColorStop(.12,'rgba(255,215,140,.95)'); g.addColorStop(.35,'rgba(255,140,50,.7)'); g.addColorStop(.7,'rgba(190,50,30,.25)'); g.addColorStop(1,'rgba(80,10,40,0)');
+    x.fillStyle=g; x.beginPath(); x.arc(c,c,c,0,7); x.arc(c,c,c*.26,0,7,true); x.fill();
+    for(let i=0;i<900;i++){ const r=c*(.27+R()**1.6*.7), a=R()*7, L=.2+R()*.9; x.strokeStyle=`rgba(255,${200+R()*55|0},${150+R()*80|0},${.05+R()*.18})`; x.lineWidth=1+R()*3; x.beginPath(); x.arc(c,c,r,a,a+L); x.stroke(); }
+    x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(c,c,c*.26,0,7); x.fill(); });
+  const disk=new THREE.Mesh(new THREE.PlaneGeometry(12,12), new THREE.MeshBasicMaterial({map:diskTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide}));
+  disk.rotation.x=-Math.PI/2; const tilt=new THREE.Group(); tilt.rotation.z=.12; tilt.add(disk); BH.add(tilt);
+  const ringTex=cv(512,512,(x,w)=>{ const c=w/2;
+    for(let k=0;k<30;k++){ x.strokeStyle=`rgba(255,${220-k*3},${170-k*4},${.06*(1-k/30)})`; x.lineWidth=2+k*1.6; x.beginPath(); x.arc(c,c,c*.33,0,7); x.stroke(); }
+    x.strokeStyle='rgba(255,245,225,.95)'; x.lineWidth=3; x.beginPath(); x.arc(c,c,c*.33,0,7); x.stroke();
+    x.save(); x.translate(c,c*.98); x.scale(1,.42); for(let k=0;k<18;k++){ x.strokeStyle=`rgba(255,${190-k*4},90,${.09*(1-k/18)})`; x.lineWidth=4+k*3; x.beginPath(); x.arc(0,0,c*.55,Math.PI*1.04,Math.PI*1.96); x.stroke(); } x.restore(); });
+  const halo=sprite(ringTex,0xffffff,8); halo.material.blending=THREE.AdditiveBlending; BH.add(halo);
+  const bhGlow=sprite(softTex,0xff8a3a,22,.35); BH.add(bhGlow);
+  const heat=new THREE.PointLight(0xffb070, 420, 0, 2); BH.add(heat);
+  // the asteroid belt between Tom and Eddie
+  const rock=new THREE.DodecahedronGeometry(.09,0), NB=900, belt=new THREE.InstancedMesh(rock, new THREE.MeshStandardMaterial({color:0x8a8478, roughness:.9, flatShading:true}), NB), m4=new THREE.Matrix4(), e=new THREE.Euler(), qq=new THREE.Quaternion(), v=new THREE.Vector3(), sc=new THREE.Vector3();
+  const beltA=[...Array(NB)].map(()=>[R()*7, 11.6+R()*1.8, (R()-.5)*.5, .4+R()*1.6, R()*7]);
+  beltA.forEach(([a,r,y,s,w],i)=>{ m4.compose(v.set(Math.cos(a)*r,y,Math.sin(a)*r), qq.setFromEuler(e.set(w,w*2,w)), sc.setScalar(s)); belt.setMatrixAt(i,m4); });
+  scene.add(belt);
+  // orbit lines
+  const orbitLine=(r,col)=>{ const pts=[...Array(181)].map((_,i)=>new THREE.Vector3(Math.cos(i/180*Math.PI*2)*r,0,Math.sin(i/180*Math.PI*2)*r));
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:col, transparent:true, opacity:.22}))); };
+  orbitLine(8,0x7fb2ff); orbitLine(16,0xf0c890);
+  // a planet texture: bands plus soft noise
+  const bands=(cols,seed)=>cv(1024,512,(x,w,h)=>{ q=seed; for(let y=0;y<h;y+=2){ const t=y/h, k=Math.floor((Math.sin(t*18+R()*.6)*.5+.5)*cols.length)%cols.length; x.fillStyle=cols[k]; x.fillRect(0,y,w,2); }
+    for(let i=0;i<500;i++){ x.fillStyle=`rgba(255,255,255,${R()*.05})`; x.beginPath(); x.ellipse(R()*w,R()*h,20+R()*80,3+R()*8,0,0,7); x.fill(); } });
+  planetFor=(a,d)=>{
+    a.root.children.forEach(o=>{ if(o!==a.screen && o!==a.letter) o.visible=false; });
+    const hold=d.kind==='hold', R0=hold?1.8:1.1, orbitR=hold?16:8, g=new THREE.Group(); scene.add(g);
+    const body=new THREE.Mesh(new THREE.SphereGeometry(R0,64,48), new THREE.MeshStandardMaterial({map:hold?bands(['#e9cf98','#d8b273','#c48f55','#efdcb0','#b57b45'],9):bands(['#2a6fd6','#3d8cf0','#1d4fa8','#5fb0ff','#2a77e0'],4), roughness:.75}));
+    body.rotation.z=hold?.45:.2; g.add(body);
+    const atm=sprite(softTex,hold?0xffd9a0:0x6fb8ff,R0*3.4,.55); g.add(atm);
+    const moons=[];
+    if(hold){ const rt=cv(512,512,(x,w)=>{ const c=w/2; for(let r=c*.55;r<c;r+=2){ x.strokeStyle=`rgba(${220+R()*35|0},${195+R()*40|0},${150+R()*50|0},${(R()*.6+.15)*(r<c*.7||r>c*.93?.3:1)})`; x.lineWidth=2; x.beginPath(); x.arc(c,c,r,0,7); x.stroke(); } });
+      const ring=new THREE.Mesh(new THREE.PlaneGeometry(R0*4.4,R0*4.4), new THREE.MeshStandardMaterial({map:rt, transparent:true, side:THREE.DoubleSide, roughness:.8, depthWrite:false}));
+      ring.rotation.x=-Math.PI/2; const rg=new THREE.Group(); rg.rotation.z=.45; rg.add(ring); g.add(rg); }
+    else ['SPY','QQQ','IWM','DIA','MDY','DAX'].forEach((s,i)=>{ const m=new THREE.Mesh(new THREE.SphereGeometry(.17,24,16), new THREE.MeshStandardMaterial({color:0x9aa3b5, roughness:.85, emissive:0xffc040, emissiveIntensity:0}));
+      const glow=sprite(softTex,0xffc040,.9,0); m.add(glow); g.add(m); moons.push({m,glow,s,a:i/6*Math.PI*2,r:1.85+(i%2)*.35,tilt:(i-2.5)*.07}); });
+    const holo=new THREE.Group(); g.add(holo); holo.position.y=R0+2.3;
+    a.screen.position.set(0,0,0); a.screen.scale.setScalar(.62); a.letter.position.set(0,1.18,0); a.letter.scale.setScalar(.62); holo.add(a.screen, a.letter);
+    a.screen.material.transparent=true; a.screen.material.opacity=.93;
+    const frameG=new THREE.Mesh(new THREE.PlaneGeometry(4.3*.62+.12,2.5*.62+.12), new THREE.MeshBasicMaterial({color:hold?0xf0c890:0x7fb2ff, transparent:true, opacity:.35})); frameG.position.z=-.01; holo.add(frameG);
+    a.spot.visible=true; a.spot.children.forEach(o=>o.visible=false); g.add(a.pts); a.pts.position.set(0,-1.4,0);
+    a.hit.geometry=new THREE.SphereGeometry(R0+1.4,12,8); a.hit.position.set(0,0,0); g.add(a.hit);
+    a.planet={g,body,atm,moons,holo,orbitR,R0,ang:hold?2.2:.4,speed:hold?.012:.035,hold};
+  };
+  swampTick.push(dt=>{
+    disk.rotation.z-=dt*.25; halo.material.rotation+=dt*.02; bhGlow.material.opacity=.3+Math.sin(performance.now()/900)*.05;
+    belt.rotation.y+=dt*.008;
+    agents.forEach(a=>{ const P=a.planet; if(!P) return; const m=a.mode, asleep=m==='sit'||m==='rest'||m==='off';
+      P.ang+=dt*P.speed*(asleep?.4:1); P.g.position.set(Math.cos(P.ang)*P.orbitR, Math.sin(P.ang*1.3)*.15, Math.sin(P.ang)*P.orbitR);
+      P.body.rotation.y+=dt*(P.hold?.08:.2);
+      const pulse=m==='decide'?.5+Math.sin(performance.now()/180)*.4:asleep?.18:.6; P.atm.material.opacity+=(pulse-P.atm.material.opacity)*Math.min(1,dt*3);
+      const held=(a.d&&a.d.last&&a.d.last.held)||[];
+      P.moons.forEach(o=>{ o.a+=dt*(m==='trade'?.9:.35); const on=held.includes(o.s); o.m.position.set(Math.cos(o.a)*o.r, Math.sin(o.a)*o.r*o.tilt*3, Math.sin(o.a)*o.r);
+        o.m.material.emissiveIntensity+=((on?1.6:0)-o.m.material.emissiveIntensity)*Math.min(1,dt*3); o.glow.material.opacity=on?.8:0; });
+      if(a.react==='win') P.g.position.y+=Math.abs(Math.sin(a.reactT*6))*.5*(a.reactT<3?1:0);
+      P.holo.quaternion.copy(camera.quaternion); });
+    floorLetter.position.set(0,4.2,0); floorLetter.quaternion.copy(camera.quaternion);
+  });
+  floorLetter.scale.setScalar(1.2);
+}
+
 // ---------- stations along the wall
 const agents=new Map();
 function layout(){
@@ -1166,17 +1252,19 @@ function layout(){
 let selId=null;
 window.addEventListener('hq:data', e=>{
   const {agents:list, floor:fv, sel}=e.detail; let changed=false;
-  list.forEach((d,i)=>{ if(!agents.has(d.id)){ const a=new Agent(d,i+1); agents.set(d.id,a); scene.add(a.root); changed=true; } agents.get(d.id).update(d); });
+  list.forEach((d,i)=>{ if(!agents.has(d.id)){ const a=new Agent(d,i+1); agents.set(d.id,a); scene.add(a.root); if(SPACE) planetFor(a,d); changed=true; } agents.get(d.id).update(d); });
   [...agents.keys()].filter(id=>!list.find(d=>d.id===id)).forEach(id=>{ scene.remove(agents.get(id).root); agents.delete(id); changed=true; });
   if(changed){ layout(); applyShadows(); }
   selId=sel; drawFloor(fv);
 });
+if(SPACE) space();
 window.addEventListener('hq:react', e=>{ const a=agents.get(e.detail.id); if(a) a.burst(e.detail.kind); });
 window.addEventListener('hq:focus', e=>focus(e.detail.id));
 
 // ---------- camera moves
 let fly=null, idle=0;
 function focus(id){ const a=agents.get(id); if(!a) return; const c=a.root.position;
+  if(a.planet){ const p=a.planet.g.position; fly={t:0,p0:camera.position.clone(),q0:controls.target.clone(),p1:p.clone().add(new THREE.Vector3(0,3.5,8)).multiplyScalar(1),q1:p.clone().add(new THREE.Vector3(0,1.4,0))}; return; }
   fly={t:0,p0:camera.position.clone(),q0:controls.target.clone(),p1:new THREE.Vector3(c.x+1.2,3.9,2.6),q1:new THREE.Vector3(c.x+.3,3.0,-9)}; }
 function home(){ fly={t:0,p0:camera.position.clone(),q0:controls.target.clone(),p1:HOME.pos.clone(),q1:HOME.target.clone()}; }
 controls.addEventListener('start',()=>{ fly=null; idle=0; controls.autoRotate=false; });
