@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr Gold · gold paper bot</title>
+<style>
+@font-face{font-family:Archivo;font-weight:400;src:url(fonts/archivo-latin-400-normal.woff2)}
+@font-face{font-family:Archivo;font-weight:800;src:url(fonts/archivo-latin-800-normal.woff2)}
+@font-face{font-family:"Space Mono";font-weight:400;src:url(fonts/space-mono-latin-400-normal.woff2)}
+@font-face{font-family:"Space Mono";font-weight:700;src:url(fonts/space-mono-latin-700-normal.woff2)}
+/* Brutalist gallery, same as the :6770 Orbital Desk: concrete, black, one red. Mr Gold adds one gold. */
+:root{--bg:#d8d5ce;--panel:#efede8;--panel2:#e4e1da;--ink:#111;--muted:#55524c;--faint:#8b877f;--light:#bdb9b0;--red:#ff2d1a;--gold:#c9a227;
+  --mono:"Space Mono",ui-monospace,monospace;--top:56px;--side:340px;--right:380px;--dock:46px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13.5px/1.4 Archivo,system-ui,sans-serif;overflow:hidden}
+body.dockopen{--dock:min(44vh,420px)}
+#scene{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none}
+#backdrop{position:fixed;inset:0;display:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.06) 0 1px,transparent 1px 120px),repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 1px,transparent 1px 120px),var(--bg)}
+body.no3d #backdrop{display:block} body.no3d #scene{display:none}
+.hud{position:fixed;z-index:2}
+.box{background:var(--panel);border:1.5px solid var(--ink)}
+.pad{padding:14px}
+.k{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;color:var(--ink)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:12px}
+.neg{color:var(--red)}
+.spacer{flex:1}
+button,.seg span{font:inherit;color:var(--muted);background:transparent;border:0;padding:5px 10px;cursor:pointer}
+button:hover{color:var(--ink)} .on{background:var(--ink);color:var(--panel)!important}
+.seg{display:inline-flex;border:1.5px solid var(--ink)}
+#top{left:14px;right:14px;top:12px;height:calc(var(--top) - 12px);display:flex;align-items:center;gap:12px;padding:0 12px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.01em}
+.brand .logo{width:22px;height:22px;background:var(--gold)}
+.brand small{display:block;font:400 9.5px var(--mono);color:var(--muted);letter-spacing:0}
+.pill{font:700 10px var(--mono);padding:4px 8px;background:var(--ink);color:var(--panel)} .pill.g{background:var(--gold);color:var(--ink)}
+.clock{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right;line-height:1.25} .clock b{color:var(--ink)}
+#left{left:14px;top:calc(var(--top) + 10px);bottom:calc(var(--dock) + 24px);width:var(--side);display:flex;flex-direction:column;gap:10px;overflow:auto;scrollbar-width:thin}
+#right{right:14px;top:calc(var(--top) + 10px);bottom:calc(var(--dock) + 24px);width:var(--right);overflow:auto;scrollbar-width:thin}
+#dock{left:14px;right:14px;bottom:12px;height:var(--dock);display:flex;flex-direction:column;overflow:hidden;transition:height .25s}
+body.hidehud #left,body.hidehud #right,body.hidehud #dock{display:none}
+.big{font:800 64px Archivo;letter-spacing:-.04em;line-height:1}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px;margin-top:12px}
+.tile{border-top:1.5px solid var(--ink);padding:8px 0} .tile b{display:block;font:800 20px Archivo}
+.tile .k{font-size:9px}
+.truth{border-left:6px solid var(--red)} .truth .k{color:var(--red)} .truth p{margin:7px 0 0;font-size:12.5px}
+h2{margin:6px 0 0;font-size:22px;display:flex;align-items:center;gap:10px}
+.badge{margin-left:auto;font:700 10px var(--mono);padding:4px 8px;background:var(--red);color:#fff;white-space:nowrap}
+.badge.scan{background:var(--ink)} .badge.decide{background:var(--gold);color:var(--ink)} .badge.rest{background:var(--light);color:var(--ink)}
+.line{margin-top:10px;padding:2px 10px;border-left:4px solid var(--ink);font-size:12.5px}
+.line.gold{border-color:var(--gold)}
+.setup{margin-top:12px;font-size:12px;color:var(--muted)} .setup div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--light)}
+.setup b{color:var(--ink);font-weight:400;font-family:var(--mono)}
+.dockbar{display:flex;align-items:center;gap:10px;padding:7px 10px;flex:none}
+.dockbody{flex:1;overflow:auto;padding:0 12px 12px;display:none} body.dockopen .dockbody{display:block}
+.pane{display:none} .pane.act{display:block}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{font:400 10px var(--mono);text-transform:uppercase;text-align:left;padding:6px;position:sticky;top:0;background:var(--panel)}
+td{padding:7px 6px;border-top:1px solid var(--light)}
+canvas.chart{width:100%;height:330px;display:block}
+.toast{position:fixed;left:50%;top:calc(var(--top) + 18px);transform:translateX(-50%);z-index:6;padding:10px 16px;font:700 13px var(--mono);display:none;background:var(--ink);color:var(--panel)}
+.hint{position:fixed;left:50%;bottom:calc(var(--dock) + 30px);transform:translateX(-50%);z-index:1;color:var(--faint);font:11px var(--mono);pointer-events:none;white-space:nowrap}
+body.no3d .hint,body.dockopen .hint{display:none}
+a{color:inherit}
+@media (max-width:1100px){:root{--side:290px;--right:320px}}
+@media (max-width:900px){
+  html,body{overflow:auto} #scene{position:relative;height:52vh} #backdrop{position:relative;height:20vh}
+  .hud{position:static;margin:10px;width:auto!important;height:auto!important} #top{flex-wrap:wrap;padding:10px}
+  #left,#right{overflow:visible} #dock{height:auto!important} body .dockbody{display:block} .hint{display:none} .big{font-size:44px}
+}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="scene" tabindex="0" aria-label="3D view: Mr Gold at his station"></canvas>
+<div id="backdrop"></div>
+
+<div id="top" class="hud box">
+  <div class="brand"><div class="logo"></div><div>MR GOLD<small>GOLD FIB PULLBACK · 1H XAUUSD · PAPER</small></div></div>
+  <span class="pill" id="mode">–</span>
+  <div class="spacer"></div>
+  <a class="note" id="desk" href="#">Orbital Desk :6770 →</a>
+  <div class="seg"><button id="hudBtn" title="Hide the panels (H)">Panels</button></div>
+  <div class="clock" id="clock"></div>
+</div>
+
+<div id="left" class="hud">
+  <div class="box pad">
+    <div class="k">Paper account</div>
+    <div class="big" id="equity">–</div>
+    <div class="note" id="eqNote"></div>
+    <div class="tiles" id="tiles"></div>
+  </div>
+  <div class="box pad truth" id="truth"></div>
+</div>
+
+<div id="right" class="hud"><div class="box pad" id="dossier"></div></div>
+
+<div id="dock" class="hud box">
+  <div class="dockbar">
+    <div class="seg" id="tabs"><button data-tab="log" class="on">Logbook</button><button data-tab="chart">Chart</button><button data-tab="ev">Events</button></div>
+    <span class="note" id="dockNote"></span><span class="spacer"></span><button id="dockBtn">▴ Open</button>
+  </div>
+  <div class="dockbody">
+    <div class="pane act" id="pane-log"><table><thead><tr><th>Entry (UTC)</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>Exit</th><th>Why out</th><th>Size</th><th style="text-align:right">R</th><th style="text-align:right">Profit</th></tr></thead><tbody id="trades"></tbody></table></div>
+    <div class="pane" id="pane-chart"><canvas class="chart" id="chart2d"></canvas></div>
+    <div class="pane" id="pane-ev"><table><thead><tr><th>Time (UTC)</th><th>Event</th></tr></thead><tbody id="events"></tbody></table></div>
+  </div>
+</div>
+<div class="hint">DRAG TO ORBIT · SCROLL TO ZOOM · H HIDES PANELS</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd = (v,d=2) => (v<0?'-':'') + '$' + Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sgn = (v,d=2) => (v<0?'-':'+') + '$' + Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const R = v => (v>=0?'+':'') + v.toFixed(2) + 'R';
+const tm = s => s ? s.slice(5,16).replace('T',' ') : '';
+const G = window.G = {p:null, mode:'scan', label:'', seen:null};
+$('#desk').href = `${location.protocol}//${location.hostname}:6770/`;
+
+function tick(){
+  const now = new Date(), u = now.toISOString().slice(11,19), loc = now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  const d = now.getUTCDay(), h = now.getUTCHours();
+  const open = !(d===6 || (d===5 && h>=22) || (d===0 && h<23) || h===22);
+  $('#clock').innerHTML = `<b>${u}</b> UTC<br>${loc} YOU · <span style="color:${open?'var(--ink)':'var(--faint)'}">${open?'GOLD OPEN':'GOLD CLOSED'}</span>`;
+  return open;
+}
+setInterval(tick, 1000); tick();
+
+function stats(T){
+  const n=T.length, w=T.filter(t=>t.r>0).length, rs=T.map(t=>t.r), sum=rs.reduce((a,b)=>a+b,0);
+  let eq=0, pk=0, dd=0; for(const t of T){ eq+=t.pnl; pk=Math.max(pk,eq); dd=Math.min(dd,eq-pk); }
+  const today = new Date().toISOString().slice(0,10);
+  return {n, w, wr:n?w/n:0, avg:n?sum/n:0, sum, dd, today:T.filter(t=>t.day===today).reduce((a,t)=>a+t.r,0)};
+}
+
+function agentMode(p){
+  const age = Date.now()/1000 - (p.updated||0);
+  if(!p.state) return ['rest','NOT STARTED'];
+  if(age > 7500) return ['off','NO HEARTBEAT'];
+  if(p.state==='ERROR') return ['off','ERROR'];
+  if(p.state==='DAY STOPPED') return ['off','DAY STOPPED'];
+  if(p.state==='IN A TRADE') return ['trade','IN A TRADE'];
+  if(p.state==='ORDER WAITING') return ['decide','ORDER WAITING'];
+  if(!tick()) return ['rest','MARKET CLOSED'];
+  return ['scan','WATCHING'];
+}
+
+async function load(){
+  let p; try{ p = await (await fetch('api/state')).json(); }catch(e){ p = {}; }
+  G.p = p; [G.mode, G.label] = agentMode(p);
+  const keys = new Set((p.trades||[]).map(t=>t.key));
+  if(G.seen) (p.trades||[]).filter(t=>!G.seen.has(t.key)).forEach(t=>react(t.r>0?'win':'loss', `Mr Gold closed a ${t.side} · ${R(t.r)} · ${sgn(t.pnl)}`));
+  if(G.seen && p.open && !G.seen.has('open:'+p.open.key)) toast(`Mr Gold opened a ${p.open.side} at ${usd(p.open.entry_px)}`);
+  G.seen = keys; if(p.open) G.seen.add('open:'+p.open.key);
+  render();
+}
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display='none',6000); }
+function react(kind,msg){ window.dispatchEvent(new CustomEvent('g:react',{detail:kind})); toast((kind==='win'?'▲ ':'▼ ')+msg); }
+
+function render(){
+  const p=G.p, T=p.trades||[], s=stats(T);
+  $('#mode').textContent = p.mode==='ibkr' ? 'IBKR PAPER' : 'DRY-RUN'; $('#mode').className = 'pill' + (p.mode==='ibkr'?' g':'');
+  const eq = p.equity ?? p.equity_start ?? 0, ch = eq - (p.equity_start||eq);
+  $('#equity').innerHTML = p.state ? usd(eq,0) : '–';
+  $('#eqNote').innerHTML = p.state ? `<span class="${ch<0?'neg':''}">${sgn(ch)}</span> since ${esc((p.started||'').slice(0,10))} · started at ${usd(p.equity_start||0,0)} · ${(p.risk*100||0.5).toFixed(1)}% risk per trade${p.broker&&p.broker.equity?` · IBKR says ${usd(p.broker.equity,0)}`:''}` : 'The bot has not run yet.';
+  $('#tiles').innerHTML = [[s.n,'Trades'],[Math.round(s.wr*100)+'%','Win rate'],[R(s.avg),'Avg / trade'],[R(s.sum),'Total'],[R(s.today),'Today'],[usd(s.dd,0),'Max drawdown']]
+    .map(([v,k])=>`<div class="tile"><b class="${String(v).startsWith('-')?'neg':''}">${v}</b><span class="k">${k}</span></div>`).join('');
+  $('#truth').innerHTML = `<div class="k">Reality check</div>
+    <p>The research backtest said +0.27R per trade. Building this bot found a flaw in it: when two orders overlapped, the backtest picked the one it already knew would fill. Traded the only way you can live (first order to fill wins), 2021–2026 gives <b>+0.11R per trade over 606 trades, t = 1.3</b>: not proven, and 2026 so far is slightly negative.</p>
+    <p>Treat Mr Gold as a test of the machinery, not as an edge. ${s.n<100?`${s.n} paper trades so far: far too few to judge.`:''}</p>
+    <p class="note">The figure is a picture of the bot's state. The rules decide; it doesn't.</p>`;
+  renderDossier(); renderTrades(); renderEvents();
+  $('#dockNote').textContent = p.last_bar ? `last bar ${tm(p.last_bar)} UTC · price ${usd(p.price)} · ATR ${usd(p.atr)}` : '';
+  if(S2.tab==='chart') drawChart($('#chart2d'));
+  window.dispatchEvent(new CustomEvent('g:data',{detail:{p, mode:G.mode, label:G.label}}));
+}
+function renderDossier(){
+  const p=G.p, o=p.open, pend=(p.pending||[]).slice(-1)[0];
+  let h = `<div class="k">Agent dossier</div><h2>Mr Gold<span class="badge ${G.mode}">${esc(G.label)}</span></h2>
+    <div class="line ${G.mode==='trade'||G.mode==='decide'?'gold':''}">${esc(p.line||'Not running yet.')}</div>`;
+  if(o) h += `<div class="setup"><div><span>Open trade</span><b>${o.side} ${o.oz} oz</b></div><div><span>Entry</span><b>${usd(o.entry_px)} · ${tm(o.entry_time)}</b></div>
+    <div><span>Stop / target</span><b>${usd(o.stop)} / ${usd(o.target)}</b></div><div><span>Now</span><b class="${o.r_now<0?'neg':''}">${R(o.r_now)} · ${sgn(o.pnl_now)}</b></div></div>`;
+  else if(pend) h += `<div class="setup"><div><span>Waiting order</span><b>${pend.side} limit ${pend.oz} oz</b></div><div><span>Entry</span><b>${usd(pend.entry)}</b></div>
+    <div><span>Stop / target</span><b>${usd(pend.stop)} / ${usd(pend.target)}</b></div><div><span>Risk</span><b>${usd(pend.risk_usd)}</b></div><div><span>Expires</span><b>${tm(pend.expires)} UTC</b></div>${pend.blocked?'<div><span>Blocked</span><b class="neg">daily stop</b></div>':''}</div>`;
+  h += `<div class="k" style="margin-top:16px">The rule</div><div class="setup">
+    <div><span>Trend</span><b>200-hour EMA · now ${esc(p.trend||'–')}</b></div>
+    <div><span>Swing</span><b>≥ 3 × ATR(14) with the trend</b></div>
+    <div><span>Entry</span><b>limit at 61.8% pullback, 48 h</b></div>
+    <div><span>Stop</span><b>beyond the swing start</b></div>
+    <div><span>Target</span><b>161.8% extension</b></div>
+    <div><span>Time exit</span><b>48 hours</b></div>
+    <div><span>Daily stop</span><b>2 losses or −2R (UTC day)</b></div>
+    <div><span>Risk</span><b>${((p.risk||.005)*100).toFixed(1)}% of the account</b></div></div>
+    <div class="note" style="margin-top:12px">Prices: Dukascopy 1h bid, the same feed as the research. ${p.mode==='ibkr'?'Orders also go to the IBKR paper account.':'Dry-run: fills are simulated exactly like the backtest. Nothing is sent to a broker.'}</div>`;
+  if(p.broker) h += `<div class="setup"><div><span>IBKR</span><b>${esc(p.broker.error||((p.broker.account||'')+' · '+(p.broker.notes||[]).join(', ')))}</b></div></div>`;
+  $('#dossier').innerHTML = h;
+}
+function renderTrades(){
+  const T=(G.p.trades||[]).slice().reverse(), o=G.p.open;
+  const row = (t,open) => `<tr><td class="num">${tm(t.entry_time)}</td><td>${t.side==='LONG'?'▲':'▼'} ${t.side}</td><td class="num">${usd(t.entry_px)}</td><td class="num">${usd(t.stop)}</td><td class="num">${usd(t.target)}</td>
+    <td class="num">${open?'open':tm(t.exit_time)+' · '+usd(t.exit_px)}</td><td>${open?'–':esc(t.reason)}</td><td class="num">${t.oz} oz</td>
+    <td class="num ${(open?t.r_now:t.r)<0?'neg':''}" style="text-align:right">${R(open?t.r_now:t.r)}</td><td class="num ${(open?t.pnl_now:t.pnl)<0?'neg':''}" style="text-align:right">${sgn(open?t.pnl_now:t.pnl)}</td></tr>`;
+  $('#trades').innerHTML = (o?row(o,true):'') + T.map(t=>row(t,false)).join('') || `<tr><td colspan="10" class="note">No trades yet. The rule trades about twice a week.</td></tr>`;
+}
+function renderEvents(){
+  const L=G.p.log||[], d={open:'Opened a trade',close:'Closed a trade',daystop:'Daily stop',error:'Problem'};
+  $('#events').innerHTML = L.map(e=>`<tr><td class="num">${tm(e.t)}</td><td>${d[e.kind]||e.kind}${e.trade?` · ${e.trade.side} ${e.kind==='close'?R(e.trade.r):usd(e.trade.entry_px)}`:''}${e.text?' · '+esc(e.text):''}</td></tr>`).join('') || `<tr><td colspan="2" class="note">Nothing yet.</td></tr>`;
+}
+
+/* chart: shared by the 2D dock and the 3D wall screen */
+function drawChart(cv, W, H, big){
+  const p=G.p||{}, bars=(p.bars||[]).slice(-160);
+  if(!W){ const r=cv.getBoundingClientRect(); W=Math.round(r.width*devicePixelRatio); H=Math.round(r.height*devicePixelRatio); cv.width=W; cv.height=H; }
+  const x=cv.getContext('2d'), f=big?2:devicePixelRatio; x.fillStyle='#f4f2ed'; x.fillRect(0,0,W,H); x.textBaseline='top';
+  x.fillStyle='#111'; x.font=`400 ${13*f}px "Space Mono",monospace`;
+  x.fillText(`XAUUSD 1H · ${bars.length?tm(bars[bars.length-1].t)+' UTC':'no data yet'} · 200H EMA ${p.trend?'· TREND '+p.trend:''}`, 20*f, 14*f);
+  if(bars.length<2) return;
+  const o=p.open, pend=(p.pending||[]).slice(-1)[0], lv=[...(o?[o.stop,o.target,o.entry_px]:[]),...(pend?[pend.stop,pend.target,pend.entry]:[])];
+  const lo=Math.min(...bars.map(b=>b.l),...lv), hi=Math.max(...bars.map(b=>b.h),...lv), pd=(hi-lo)*.06;
+  const L=20*f, Rr=W-110*f, top=44*f, bot=H-24*f, X=i=>L+(Rr-L)*(i+.5)/bars.length, Y=v=>bot-(v-lo+pd)/(hi-lo+2*pd)*(bot-top), cw=Math.max(1,(Rr-L)/bars.length*.6);
+  x.fillStyle='rgba(0,0,0,.08)'; for(let k=0;k<5;k++) x.fillRect(L, top+(bot-top)*k/4, Rr-L, 1);
+  bars.forEach((b,i)=>{ x.strokeStyle=x.fillStyle='#111'; x.lineWidth=Math.max(1,f*.8); x.beginPath(); x.moveTo(X(i),Y(b.h)); x.lineTo(X(i),Y(b.l)); x.stroke();
+    const y0=Y(Math.max(b.o,b.c)), hh=Math.max(1,Math.abs(Y(b.o)-Y(b.c))); if(b.c>=b.o){ x.fillStyle='#f4f2ed'; x.fillRect(X(i)-cw/2,y0,cw,hh); x.strokeRect(X(i)-cw/2,y0,cw,hh); } else x.fillRect(X(i)-cw/2,y0,cw,hh); });
+  x.strokeStyle='#8b877f'; x.lineWidth=2.5*f; x.beginPath(); bars.forEach((b,i)=>i?x.lineTo(X(i),Y(b.e)):x.moveTo(X(i),Y(b.e))); x.stroke();
+  const hl=(v,col,lab,dash)=>{ x.strokeStyle=x.fillStyle=col; x.lineWidth=2*f; x.setLineDash(dash?[8*f,6*f]:[]); x.beginPath(); x.moveTo(L,Y(v)); x.lineTo(Rr,Y(v)); x.stroke(); x.setLineDash([]); x.font=`700 ${12*f}px "Space Mono",monospace`; x.fillText(`${lab} ${v.toFixed(2)}`, Rr+6*f, Y(v)-7*f); };
+  if(o){ hl(o.target,'#111','TGT',1); hl(o.stop,'#ff2d1a','STOP',1); hl(o.entry_px,'#c9a227','IN'); }
+  else if(pend){ hl(pend.target,'#111','TGT',1); hl(pend.stop,'#ff2d1a','STOP',1); hl(pend.entry,'#c9a227','LIMIT',1); }
+  const idx=t=>bars.findIndex(b=>b.t>=t);
+  [...(p.trades||[]),...(o?[o]:[])].forEach(t=>{ const i=idx(t.entry_time); if(i<0) return; const up=t.side==='LONG'?1:-1, y=Y(t.entry_px);
+    x.fillStyle='#c9a227'; x.beginPath(); x.moveTo(X(i)-8*f,y+14*f*up); x.lineTo(X(i)+8*f,y+14*f*up); x.lineTo(X(i),y+2*f*up); x.fill();
+    if(t.exit_time && t!==o){ const j=idx(t.exit_time); if(j>=0){ x.fillStyle=t.r<0?'#ff2d1a':'#111'; x.fillRect(X(j)-6*f,Y(t.exit_px)-6*f,12*f,12*f); } } });
+  x.fillStyle='#c9a227'; x.font=`700 ${15*f}px "Space Mono",monospace`; x.fillText(usd(bars[bars.length-1].c), Rr+6*f, Y(bars[bars.length-1].c)-8*f);
+}
+window.drawChart = drawChart;
+
+const S2={tab:'log'};
+function setDock(open){ document.body.classList.toggle('dockopen',open); $('#dockBtn').textContent=open?'▾ Close':'▴ Open'; setTimeout(()=>S2.tab==='chart'&&drawChart($('#chart2d')),280); }
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab],#dockBtn,#hudBtn'); if(!t) return;
+  if(t.dataset.tab){ S2.tab=t.dataset.tab; document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t)); document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('act',p.id==='pane-'+S2.tab)); setDock(true); }
+  else if(t.id==='dockBtn') setDock(!document.body.classList.contains('dockopen'));
+  else document.body.classList.toggle('hidehud');
+});
+document.addEventListener('keydown',e=>{ if(e.key==='h'||e.key==='H') document.body.classList.toggle('hidehud'); });
+window.addEventListener('resize',()=>S2.tab==='chart'&&drawChart($('#chart2d')));
+setTimeout(()=>{ if(!window.G3D) document.body.classList.add('no3d'); },6000);
+Promise.all(['800 40px Archivo','400 40px Archivo','40px "Space Mono"','700 40px "Space Mono"'].map(f=>document.fonts.load(f).catch(()=>0))).then(load);
+setInterval(()=>document.visibilityState==='visible'&&load(), 30000);
+</script>
+
+<script type="module">
+/* Mr Gold's room: the same concrete gallery as the Orbital Desk, one mannequin with a gold visor
+   and seam, a gold ingot turning on the plinth, the 1h chart on the wall. */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const canvas=document.getElementById('scene');
+const probe=document.createElement('canvas');
+if(!(probe.getContext('webgl2')||probe.getContext('webgl'))){ document.body.classList.add('no3d'); throw new Error('no WebGL'); }
+const renderer=new THREE.WebGLRenderer({canvas, antialias:true}); window.G3D=true;
+renderer.toneMapping=THREE.NeutralToneMapping; renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const INK='#111111', RED='#ff2d1a', GOLD='#c9a227', PAPER='#f4f2ed', GREY='#6d6a64';
+const SANS='Archivo,system-ui,sans-serif', MONO='"Space Mono",ui-monospace,monospace';
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xd8d5ce); scene.fog=new THREE.Fog(0xd8d5ce,22,60);
+const camera=new THREE.PerspectiveCamera(40,1,.1,200);
+const HOME={pos:new THREE.Vector3(1.2,3.6,5.6), target:new THREE.Vector3(0,3.0,-8)};
+camera.position.copy(HOME.pos);
+const controls=new OrbitControls(camera,canvas); controls.target.copy(HOME.target); controls.enableDamping=true; controls.dampingFactor=.06;
+controls.minDistance=3; controls.maxDistance=22; controls.maxPolarAngle=Math.PI*.48; controls.enablePan=false; controls.minAzimuthAngle=-1.1; controls.maxAzimuthAngle=1.1; controls.autoRotateSpeed=.18;
+scene.add(new THREE.HemisphereLight(0xf4f2ec,0x8a867e,1.35));
+const sun=new THREE.DirectionalLight(0xfffaf0,2.3); sun.position.set(-9,15,7); sun.castShadow=true; sun.target.position.set(0,0,-6); scene.add(sun,sun.target);
+Object.assign(sun.shadow.camera,{left:-16,right:16,top:14,bottom:-14,near:1,far:60}); sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-.0006; sun.shadow.normalBias=.02; sun.shadow.radius=5;
+
+function concrete(seed,tie){ const c=document.createElement('canvas'); c.width=c.height=512; const x=c.getContext('2d');
+  x.fillStyle='#cdc9c1'; x.fillRect(0,0,512,512); let s=seed; const r=()=>((s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9|0)>>>0)/4294967296;
+  for(let i=0;i<9000;i++){ const v=180+r()*50|0; x.fillStyle=`rgba(${v},${v-3},${v-9},${.05+r()*.08})`; x.fillRect(r()*512,r()*512,1+r()*3,1+r()*3); }
+  for(let i=0;i<14;i++){ const cx=r()*512, cy=r()*512, g=x.createRadialGradient(cx,cy,0,cx,cy,60+r()*120); g.addColorStop(0,'rgba(120,115,105,.07)'); g.addColorStop(1,'rgba(120,115,105,0)'); x.fillStyle=g; x.fillRect(0,0,512,512); }
+  x.fillStyle='rgba(60,58,54,.55)'; x.fillRect(0,0,512,3); x.fillRect(0,0,3,512);
+  if(tie){ x.fillStyle='rgba(70,67,62,.6)'; [[128,128],[384,128],[128,384],[384,384]].forEach(([a,b])=>{ x.beginPath(); x.arc(a,b,7,0,7); x.fill(); }); }
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; return t; }
+const ft=concrete(11,false); ft.repeat.set(40,40);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(120,120), new THREE.MeshStandardMaterial({map:ft,roughness:.92})); floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+const wt=concrete(5,true); wt.repeat.set(16,4); const WALLZ=-13;
+const wall=new THREE.Mesh(new THREE.BoxGeometry(64,16,1), new THREE.MeshStandardMaterial({map:wt,roughness:.95})); wall.position.set(0,8,WALLZ-.5); wall.receiveShadow=true; scene.add(wall);
+const conc=new THREE.MeshStandardMaterial({map:concrete(21,false),roughness:.9,color:0xe0ddd6});
+const BODY=new THREE.MeshStandardMaterial({color:0x161616,roughness:.55,metalness:.1});
+const JOINT=new THREE.MeshStandardMaterial({color:0x2a2a2a,roughness:.35,metalness:.3});
+const GOLDM=new THREE.MeshStandardMaterial({color:0xd4a72c,roughness:.28,metalness:1});
+function mesh(g,m,parent,pos){ const o=new THREE.Mesh(g,m); if(pos) o.position.set(...pos); o.castShadow=o.receiveShadow=true; parent.add(o); return o; }
+function taper(r0,r1,len){ const g=new THREE.CylinderGeometry(r1,r0,len,20); g.translate(0,-len/2,0); return g; }
+function lathe(pts){ return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(r,y)),28); }
+function board(w,h,cw,ch,transparent){ const c=document.createElement('canvas'); c.width=cw; c.height=ch; const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshBasicMaterial({map:tex,transparent:!!transparent,toneMapped:false})); m.userData={c,x:c.getContext('2d'),tex}; return m; }
+
+// wall display (the 1h chart), lettering, placard
+mesh(new THREE.BoxGeometry(6.6,3.7,.14), BODY, scene, [0,4.5,WALLZ+.07]);
+const screen=board(6.4,3.5,1600,875); screen.position.set(0,4.5,WALLZ+.145); scene.add(screen);
+const letter=board(6.6,1.0,1650,250,true); letter.position.set(0,7.0,WALLZ+.01); scene.add(letter);
+mesh(new THREE.BoxGeometry(1.05,.72,.03), new THREE.MeshStandardMaterial({color:0xf4f2ed,roughness:.7}), scene, [3.95,1.55,WALLZ+.015]);
+const placard=board(1.0,.67,500,335); placard.position.set(3.95,1.55,WALLZ+.035); scene.add(placard);
+// plinth with a turning gold ingot
+const plinth=mesh(new THREE.BoxGeometry(1.1,1.1,1.1), conc, scene, [1.7,.55,-7.6]);
+const ingotG=new THREE.CylinderGeometry(.24,.36,.22,4,1); ingotG.rotateY(Math.PI/4); ingotG.scale(1.6,1,1);
+const ingot=mesh(ingotG, GOLDM, scene, [1.7,1.25,-7.6]);
+// a bench, for scale
+mesh(new THREE.BoxGeometry(5,.45,1), conc, scene, [-8,.225,-4]);
+
+// Mr Gold: the gallery mannequin, with a gold visor and a gold seam instead of red
+const spot=new THREE.Group(); spot.position.set(-.4,0,-6.2); scene.add(spot);
+mesh(new THREE.BoxGeometry(.75,1.02,.5), conc, spot, [0,.51,-.62]);
+mesh(new THREE.BoxGeometry(.5,.02,.32), BODY, spot, [0,1.035,-.6]).rotation.x=.18;
+const glass=board(.46,.28,256,156); glass.rotation.x=-Math.PI/2+.18; glass.position.set(0,1.05,-.6); spot.add(glass);
+const fig=new THREE.Group(); fig.rotation.y=Math.PI; spot.add(fig);
+const pelvis=new THREE.Group(); pelvis.position.y=.98; fig.add(pelvis);
+mesh(lathe([[0,-.08],[.12,-.07],[.15,0],[.14,.07],[0,.09]]), BODY, pelvis).scale.z=.72;
+const legs=[-1,1].map(s=>{ const hip=new THREE.Group(); hip.position.set(.085*s,-.04,0); pelvis.add(hip);
+  mesh(new THREE.SphereGeometry(.07,16,12), JOINT, hip); mesh(taper(.075,.058,.44), BODY, hip);
+  const knee=new THREE.Group(); knee.position.y=-.45; hip.add(knee); mesh(new THREE.SphereGeometry(.055,14,10), JOINT, knee); mesh(taper(.056,.042,.42), BODY, knee);
+  mesh(new THREE.BoxGeometry(.085,.055,.22), BODY, knee, [0,-.45,.05]); return {hip,knee}; });
+const spine=new THREE.Group(); spine.position.y=.07; pelvis.add(spine);
+mesh(lathe([[0,0],[.12,0],[.13,.1],[.125,.2],[.155,.33],[.175,.44],[.16,.52],[.07,.57],[0,.58]]), BODY, spine).scale.z=.68;
+mesh(new THREE.BoxGeometry(.012,.3,.01), new THREE.MeshBasicMaterial({color:GOLD}), spine, [0,.3,.1]);
+const arms=[-1,1].map(s=>{ const sh=new THREE.Group(); sh.position.set(.19*s,.5,0); spine.add(sh);
+  mesh(new THREE.SphereGeometry(.06,16,12), JOINT, sh); mesh(taper(.052,.042,.29), BODY, sh);
+  const el=new THREE.Group(); el.position.y=-.3; sh.add(el); mesh(new THREE.SphereGeometry(.043,12,10), JOINT, el); mesh(taper(.042,.032,.26), BODY, el);
+  const hand=mesh(new THREE.SphereGeometry(.045,12,10), BODY, el, [0,-.3,0]); hand.scale.set(.7,1.25,.45); return {sh,el}; });
+const neck=new THREE.Group(); neck.position.y=.58; spine.add(neck); mesh(taper(.038,.045,.09), BODY, neck, [0,.09,0]);
+const head=mesh(new THREE.SphereGeometry(.105,32,24), BODY, neck, [0,.2,0]); head.scale.set(.92,1.22,1.02);
+const visorM=new THREE.MeshBasicMaterial({color:GOLD}); mesh(new THREE.SphereGeometry(.1065,32,6,Math.PI/2-.85,1.7,Math.PI/2-.08,.07), visorM, head);
+const P=70, pg=new THREE.BufferGeometry(), pp=new Float32Array(P*3), pv=new Float32Array(P*3), pl=new Float32Array(P);
+pg.setAttribute('position', new THREE.BufferAttribute(pp,3));
+const pts=new THREE.Points(pg, new THREE.PointsMaterial({color:0xc9a227,size:.07})); pts.frustumCulled=false; pts.visible=false; spot.add(pts);
+
+let D={p:{},mode:'scan',label:''}, react=null, reactT=0, t0=Math.random()*9;
+const pose={yaw:0,sp:0,sy:0,hy:0,hp:0,a0:0,a1:0,z0:0,z1:0,e0:0,e1:0,k:0};
+const money=v=>(v<0?'-':'+')+'$'+Math.abs(Math.round(v)).toLocaleString();
+function wrap(x,s,X,Y,W,lh,max){ const words=String(s||'').split(' '); let line='',n=0; for(const w of words){ const t=line?line+' '+w:w; if(x.measureText(t).width>W&&line){ x.fillText(line,X,Y+n*lh); line=w; if(++n>=max) return; } else line=t; } if(line) x.fillText(line,X,Y+n*lh); }
+function draw(){
+  const p=D.p, chg=(p.equity??0)-(p.equity_start??p.equity??0);
+  window.drawChart(screen.userData.c, 1600, 875, true); screen.userData.tex.needsUpdate=true;
+  { const {x,c,tex}=letter.userData; x.clearRect(0,0,c.width,c.height); x.fillStyle=INK; x.font=`800 170px ${SANS}`; x.letterSpacing='-7px'; x.fillText('MR GOLD',0,175); x.letterSpacing='0px';
+    x.font=`400 36px ${MONO}`; x.fillStyle=GREY; x.fillText('NO. 01 · XAUUSD 1H',8,232); x.textAlign='right'; x.font=`700 72px ${MONO}`; x.fillStyle=chg<0?RED:INK; x.fillText(p.state?money(chg):'',c.width-6,175); x.textAlign='left'; tex.needsUpdate=true; }
+  { const {x,c,tex}=placard.userData, w=c.width; x.fillStyle=PAPER; x.fillRect(0,0,w,c.height); x.fillStyle=INK; x.textBaseline='top';
+    x.font=`800 38px ${SANS}`; x.fillText('Mr Gold',26,24); x.font=`400 19px ${MONO}`; x.fillStyle=GREY;
+    x.fillText(p.mode==='ibkr'?'IBKR paper account, XAUUSD CFD':'Dry-run, simulated fills',26,78); x.fillText('Fib pullback with the 200h trend',26,104);
+    x.fillStyle=INK; x.fillRect(26,148,w-52,2); x.font=`700 21px ${MONO}`; x.fillStyle=D.mode==='off'?RED:INK; x.fillText(D.label,26,166);
+    x.font=`400 18px ${MONO}`; x.fillStyle=INK; wrap(x,p.line,26,200,w-52,24,3); if(D.mode==='trade'||D.mode==='decide'){ x.fillStyle=GOLD; x.fillRect(w-46,26,20,20); } tex.needsUpdate=true; }
+  { const {x,c,tex}=glass.userData; x.fillStyle='#0c0c0c'; x.fillRect(0,0,c.width,c.height); x.fillStyle=D.mode==='rest'||D.mode==='off'?'#333':'#f4f2ed';
+    x.font=`700 30px ${MONO}`; x.fillText(p.price?'$'+Math.round(p.price).toLocaleString():'–',18,58); x.fillStyle=D.mode==='trade'?GOLD:'#555'; x.fillRect(18,92,c.width-36,6); tex.needsUpdate=true; }
+}
+window.addEventListener('g:data', e=>{ D=e.detail; draw(); });
+window.addEventListener('g:react', e=>{ react=e.detail; reactT=0; pts.visible=true; pts.material.color.set(react==='win'?0xc9a227:0xff2d1a);
+  for(let i=0;i<P;i++){ const a=Math.random()*Math.PI*2, s=react==='win'?1+Math.random()*1.6:.3+Math.random()*.6; pp.set([Math.cos(a)*.2,2,Math.sin(a)*.2],i*3); pv.set([Math.cos(a)*s*.6,react==='win'?2.4+Math.random()*2.4:Math.random()*.8,Math.sin(a)*s*.6],i*3); pl[i]=1; } });
+if(window.G.p) window.dispatchEvent(new CustomEvent('g:data',{detail:{p:window.G.p,mode:window.G.mode,label:window.G.label}}));
+if(/demo=(win|loss)/.test(location.search)) setTimeout(()=>window.dispatchEvent(new CustomEvent('g:react',{detail:location.search.match(/demo=(\w+)/)[1]})),1500);
+
+function resize(){ const w=canvas.clientWidth, h=canvas.clientHeight; if(!w||!h) return; renderer.setPixelRatio(Math.min(devicePixelRatio,1.75)); renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(canvas); resize();
+let idle=0; controls.addEventListener('start',()=>{ idle=0; controls.autoRotate=false; });
+canvas.addEventListener('dblclick',()=>{ camera.position.copy(HOME.pos); controls.target.copy(HOME.target); });
+const clock=new THREE.Clock();
+function loop(){ requestAnimationFrame(loop); const dt=Math.min(clock.getDelta(),.1); t0+=dt; const t=t0, m=D.mode, k=1-Math.exp(-dt*4.5);
+  ingot.rotation.y+=dt*.3;
+  let T={yaw:0,sp:.04,sy:0,hy:Math.sin(t*.35)*.12,hp:-.18,a0:.05,a1:.05,z0:.06,z1:.06,e0:-.1,e1:-.1,k:0};
+  if(m==='scan'){ T.a1=-.62; T.e1=-.75+Math.sin(t*.9)*.05; T.hy=Math.sin(t*.5)*.32; T.hp=-.1+Math.sin(t*.37)*.06; }
+  else if(m==='trade'){ T.sp=.18; T.hp=.05; T.hy=Math.sin(t*.8)*.06; T.a0=T.a1=-.7; T.z0=T.z1=.02; T.e0=-.7+Math.sin(t*13)*.1; T.e1=-.7+Math.sin(t*13+1.9)*.1; T.k=.06; }
+  else if(m==='decide'){ T.a1=-2.0; T.z1=-.25; T.e1=-2.35; T.hp=-.12; T.hy=Math.sin(t*1.3)*.25; T.sp=.02; }
+  else if(m==='rest'){ T.a0=T.a1=.38; T.z0=T.z1=.2; T.e0=T.e1=-.55; T.hp=.22; T.hy=Math.sin(t*.25)*.1; T.yaw=.35; }
+  else if(m==='off'){ T.a0=T.a1=0; T.z0=T.z1=.03; T.e0=T.e1=-.05; T.hp=.55; T.sp=.2; T.sy=-.04; T.k=.12; }
+  if(react){ reactT+=dt; const r=reactT;
+    if(react==='win'){ T.yaw=Math.PI; T.a0=T.a1=-2.75; T.z0=T.z1=.38; T.e0=T.e1=-.15+Math.sin(t*9)*.1; T.hp=-.25; T.hy=0; T.sp=-.06; T.sy=Math.abs(Math.sin(r*6))*.1*(r<3?1:0); T.k=Math.abs(Math.sin(r*6))*.15*(r<3?1:0); }
+    else { T.yaw=.25; T.a0=T.a1=-2.45; T.z0=T.z1=-.15; T.e0=T.e1=-2.3; T.hp=.45; T.sp=.22; T.hy=0; T.k=.1; }
+    if(r>6) react=null; }
+  for(const key in T) pose[key]+=(T[key]-pose[key])*k;
+  fig.rotation.y=Math.PI+pose.yaw; pelvis.position.y=.98+pose.sy-pose.k*.35;
+  legs.forEach(l=>{ l.hip.rotation.x=-pose.k*1.2; l.knee.rotation.x=pose.k*2.4; });
+  spine.rotation.x=pose.sp+pose.k*.6; neck.rotation.set(pose.hp,pose.hy,0);
+  arms[0].sh.rotation.set(pose.a0,0,-pose.z0); arms[1].sh.rotation.set(pose.a1,0,pose.z1); arms[0].el.rotation.x=pose.e0; arms[1].el.rotation.x=pose.e1;
+  visorM.color.set(m==='off'?0x5a4a14:GOLD);
+  if(pts.visible){ let alive=0; for(let i=0;i<P;i++){ if(pl[i]<=0) continue; alive++; pv[i*3+1]-=dt*3.5; for(let a=0;a<3;a++) pp[i*3+a]+=pv[i*3+a]*dt;
+      if(pp[i*3+1]<.02){ pp[i*3+1]=.02; pv.fill(0,i*3,i*3+3); pl[i]-=dt*.5; } } pg.attributes.position.needsUpdate=true; if(!alive) pts.visible=false; }
+  idle+=dt; if(idle>30) controls.autoRotate=true;
+  controls.update(); renderer.render(scene,camera); }
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
