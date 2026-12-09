@@ -359,10 +359,13 @@ function buildAgents(){
     if(S.book==='paper' && n.wk && mins>=945 && mins<953){mode='decide';label='DECIDING · 15:50'}
     if(S.demo && Demo.mode.__ibs) ({mode,label}=Demo.mode.__ibs);
     const inR=R.filter(r=>inRange(r.day));
-    const total = inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
-    out.push({id:'__ibs', name:'Combo · IBS + DAX Tuesday · €5k', kind:'ibs', color:IBSCOL, mode, label,
+    const total = S.book==='replay' && z ? z.mix_b-2500 : inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
+    out.push({id:'__ibs', name:S.book==='replay'?'Bot half · IBS + DAX Tuesday':'Combo · IBS + DAX Tuesday · €5k', kind:'ibs', color:IBSCOL, mode, label,
       line: z?`Last decision ${z.day}: ${z.orders.length?z.orders.join(', '):'no change'}`:'First decision at 15:50 New York time.',
       dayPnl: z&&prev ? z.equity-prev.equity : 0, total, rows:R.slice(-30), last:z||null});
+    if(S.book==='replay' && z) out.push({id:'__hold', name:'Hold half · S&P 500', kind:'hold', color:'#b8b4ab', mode:'trade', label:'HOLDING S&P 500',
+      line:'Half the money, never sells. S&P 500 with dividends, in euros (like SXR8). Topped up or trimmed back to half every January.', dayPnl: prev ? z.mix_h-prev.mix_h : 0,
+      total: z.mix_h-2500, bars:[], todayTrades:[]});
   }
   return out;
 }
@@ -379,12 +382,16 @@ function render(){
   HQ.agents = buildAgents();
   if(!S.sel || !HQ.agents.find(a=>a.id===S.sel)) S.sel=(HQ.agents[0]||{}).id;
   const ibsA = HQ.agents.find(a=>a.kind==='ibs');
-  const floor = st.net + (ibsA?ibsA.total:0);
-  $('#heroLabel').textContent=(S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+' · whole floor · '+(S.book==='paper'?'paper':'SIMULATED replay');
+  const RZ = S.book==='replay' && S.ibs && S.ibs.length ? S.ibs[S.ibs.length-1] : null;
+  const floor = RZ ? RZ.mix-5000 : st.net + (ibsA?ibsA.total:0);
+  $('#heroLabel').textContent=(S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+(S.book==='paper'?' · whole floor · paper':' · SIMULATED · 50% bot + 50% hold · €5,000 start');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
-  $('#heroNote').textContent=S.book==='replay'?'IBS replay, simulated on past prices.':(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
+  $('#heroNote').textContent=S.book==='replay'?(RZ?`Bot half ${money(RZ.mix_b-2500)}, hold half ${money(RZ.mix_h-2500)}. Back to half-half every January.`:'50/50 replay, simulated on past prices.'):(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
-  $('#tiles').innerHTML=[
+  if(S.book==='replay'){ const T=RP.trades.filter(t=>t.exit<=S.day), w=T.filter(t=>t.ret>0), l=T.filter(t=>t.ret<=0), m=a=>a.length?a.reduce((k,t)=>k+t.ret,0)/a.length:0, P=v=>(v>=0?'+':'')+(v*100).toFixed(2)+'%';
+    st.n=0; $('#tiles').innerHTML=[[T.length,'trades'],[pct(T.length?w.length/T.length:0),'win rate'],[`${w.length}/${l.length}`,'wins/losses'],
+      [P(m(T)),'avg / trade',cls(m(T))],[P(m(w)),'avg win','pos'],[P(m(l)),'avg loss','neg']].map(([v,k,c])=>`<div class="tile"><b class="${c||''}">${v}</b><span class="k">${k}</span></div>`).join('');
+  } else $('#tiles').innerHTML=[
     [st.n,'trades'],[pct(st.wr),'win rate'],[`${st.w}/${st.l}`,'wins/losses'],
     [money(st.avg),'avg / trade',cls(st.avg)],[money(st.aw),'avg win','pos'],[money(st.al),'avg loss','neg']
   ].map(([v,k,c])=>`<div class="tile"><b class="${c||''}">${v}</b><span class="k">${k}</span></div>`).join('');
@@ -412,6 +419,10 @@ function renderDossier(ts){
   const a=HQ.agents.find(x=>x.id===S.sel); if(!a){$('#dossier').innerHTML='<div class="note">No agents yet.</div>';return}
   const head=`<div class="k">Agent dossier</div><h2 style="margin-top:6px"><span class="dot" style="--c:${a.color}"></span>${esc(a.name)}<span class="badge ${badgeCls(a.mode)}">${esc(a.label)}</span></h2>`;
   if(a.kind==='ibs'){ $('#dossier').innerHTML=head+ibsBody(); return; }
+  if(a.kind==='hold'){ const R=S.ibs, z=R[R.length-1];
+    $('#dossier').innerHTML=head+`<div class="pnl ${cls(a.total)}">${money(a.total)}</div><div class="note">€2,500 put in the S&P 500 on ${esc(R[0].day)}</div>${lines(R.map(r=>[r.mix,r.hold]),['var(--warn)','#d8d5ce'])}
+      <div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 total ${money(z.mix-5000)}</span><span><i style="background:#d8d5ce"></i>100% hold ${money(z.hold-5000)}</span></div>
+      <div class="line">${esc(a.line)}</div><div class="note" style="margin-top:10px">SIMULATED. No costs except the fund's own (0.07%/yr). Euro/dollar moves are included.</div>`; return; }
   const D=S.data, b=D.bots.find(x=>x.name===a.id), bt=ts.filter(t=>t.bot===b.name), s=stats(bt), stt=(D.status||{})[b.name]||{};
   const used=new Set(stt.used||[]), sigs=[];
   if(['original','both'].includes(b.style)){ if(b.vwap_cross)sigs.push('VWAP cross'); if(b.ema50_cross)sigs.push('EMA50 cross'); if(b.orb)sigs.push('Opening-range break'); }
@@ -434,10 +445,15 @@ function ibsBody(){
   const a=R[0], z=R[R.length-1], pnl=z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.reduce((k,x)=>k+x.orders.length,0);
   const eq=R.map(r=>r.equity), sp=R.map(r=>a.equity*r.spy/a.spy);
   return `<div class="pnl ${cls(pnl)}">${money(pnl)}</div><div class="note">${n} orders · ${R.length} days since ${esc(a.day)}</div>
-    ${duo(eq,sp)}
-    <div class="legend" style="margin-top:2px"><span><i style="background:${IBSCOL}"></i>IBS account</span><span><i style="background:var(--faint)"></i>just holding SPY ${money(hold)}</span></div>
+    ${S.book==='replay' ? lines(R.map(r=>[r.mix,r.equity,r.hold]),['var(--warn)',IBSCOL,'#d8d5ce'])+`<div class="legend" style="margin-top:2px"><span><i style="background:var(--warn)"></i>50/50 ${money(z.mix-5000)}</span><span><i style="background:${IBSCOL}"></i>100% bot ${money(z.equity-5000)}</span><span><i style="background:#d8d5ce"></i>100% hold ${money(z.hold-5000)}</span></div>`
+      : duo(eq,sp)+`<div class="legend" style="margin-top:2px"><span><i style="background:${IBSCOL}"></i>bot account</span><span><i style="background:var(--faint)"></i>just holding SPY ${money(hold)}</span></div>`}
     <div class="line">Last: ${esc(z.day)} · ${z.orders.length?esc(z.orders.join(', ')):'no change'}</div>${rule}
     <div class="note" style="margin-top:10px">No controls here on purpose: IBS runs from its own fixed rules.</div>`;
+}
+function lines(pts,cols){  // pts: [[v1,v2,...] per day], one line per column, same scale
+  if(pts.length<2) return '';
+  const W=300,H=70,all=pts.flat(),mn=Math.min(...all),mx=Math.max(...all),X=i=>i/(pts.length-1)*W,Y=v=>H-4-(v-mn)/((mx-mn)||1)*(H-8);
+  return `<svg viewBox="0 0 ${W} ${H}" height="70" preserveAspectRatio="none" style="margin-top:8px">${cols.map((c,k)=>`<path d="${pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p[k]).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="${k?1.5:2.2}" vector-effect="non-scaling-stroke"/>`).reverse().join('')}</svg>`;
 }
 function duo(a,b){
   if(a.length<2) return '';
@@ -631,11 +647,11 @@ document.addEventListener('click',e=>{
   else if(t.id==='hudBtn') document.body.classList.toggle('hidehud');
 });
 // ---------- replay: the real IBS rules on past prices, day by day (SIMULATED, not the paper account)
-const RP={rows:[],sum:null,closed:{},i:0,timer:null};
+const RP={rows:[],sum:null,trades:[],closed:{},i:0,timer:null};
 async function rpLoad(){
   rpPlay(false); $('#rpGo').textContent='… loading';
   try{ const j=await getJSON(`api/replay?start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}`);
-    RP.rows=j.rows; RP.sum=j.summary; RP.i=1; RP.closed={}; j.trades.forEach(t=>(RP.closed[t.exit]=RP.closed[t.exit]||[]).push(t));
+    RP.rows=j.rows; RP.sum=j.summary; RP.trades=j.trades; RP.i=1; RP.closed={}; j.trades.forEach(t=>(RP.closed[t.exit]=RP.closed[t.exit]||[]).push(t));
     $('#rpFrom').min=j.range[0]; $('#rpFrom').max=$('#rpTo').max=j.range[1]; if(!$('#rpTo').value) $('#rpTo').value=j.range[1];
     rpShow(); rpPlay(true);
   }catch(e){ $('#rpGo').textContent='▶ Play'; react('__ibs','loss','Replay failed: pick two dates between 2000 and now'); }
@@ -655,12 +671,13 @@ function rpPlay(on){
 }
 function rpTruth(){
   const s=RP.sum, P=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
-  let h=`<div class="k" style="color:var(--warn)">Simulated replay</div><p>Not the paper account. The real IBS 5-ETF rules on past daily prices: each decision uses only prices up to that day's close, IBS (exit at top half) + Turnaround Tuesday DAX sharing one €5,000 account. CFD costs: 5 bps per US buy and sell plus T-bill rate + 1.5%/yr while holding; DAX 12 bps per trade plus 4.5%/yr; no interest on idle cash. SPY line is price only, no dividends.</p>`;
+  let h=`<div class="k" style="color:var(--warn)">Simulated replay</div><p>Not the paper account. The real IBS 5-ETF rules on past daily prices: each decision uses only prices up to that day's close, IBS (exit at top half) + Turnaround Tuesday DAX sharing one €5,000 account. CFD costs: 5 bps per US buy and sell plus T-bill rate + 1.5%/yr while holding; DAX 12 bps per trade plus 4.5%/yr; no interest on idle cash. Hold = S&P 500 with dividends, in euros.</p>`;
   if(!s) return h+`<p>Pick a start and end date, then press Play.</p>`;
   if(RP.i<RP.rows.length) return h+`<p class="num">Day ${RP.i.toLocaleString()} of ${RP.rows.length.toLocaleString()}</p>`;
-  return h+`<div class="setup">${[['Return',P(s.ret)+' (SPY '+P(s.spy_ret)+')'],['Per year',P(s.cagr)+' (SPY '+P(s.spy_cagr)+')'],['Worst drop',P(-s.dd)+' (SPY '+P(-s.spy_dd)+')'],
-    ['Trades',s.trades.toLocaleString()+' · '+Math.round(s.win_rate*100)+'% wins'],['Avg win / loss',P(s.avg_win)+' / '+P(s.avg_loss)],['In the market',Math.round(s.in_market*100)+'% of days']]
-    .map(([k,v])=>`<div><span>▸ ${k}</span><span class="num">${v}</span></div>`).join('')}</div>
+  const row=(k,f)=>`<tr><td>${k}</td>${['mix_','','hold_'].map(p=>`<td class="num" style="text-align:right">${f(p)}</td>`).join('')}</tr>`;
+  return h+`<table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">50/50 ★</th><th style="text-align:right">100% bot</th><th style="text-align:right">100% hold</th></tr>
+    ${row('Return',p=>P(s[p+'ret']))}${row('Per year',p=>P(s[p+'cagr']))}${row('Worst drop',p=>P(-s[p+'dd']))}${row('€5k became',p=>'€'+Math.round(5000*(1+s[p+'ret'])).toLocaleString())}</table>
+    <p class="note">Bot: ${s.trades.toLocaleString()} trades, ${Math.round(s.win_rate*100)}% wins, in the market ${Math.round(s.in_market*100)}% of days. 50/50 is put back to half-half every January.</p>
     <p class="note">The rule was found on this same history, so the past looks better than the future will. No taxes.</p>`;
 }
 $('#rpGo').onclick=()=>RP.timer?rpPlay(false):(RP.rows.length&&RP.i<RP.rows.length?rpPlay(true):rpLoad());
@@ -888,7 +905,7 @@ class Agent {
     x.fillStyle=PAPER; x.fillRect(0,0,w,c.height); x.fillStyle=INK; x.textBaseline='top';
     x.font=`800 38px ${SANS}`; x.fillText(d.name, 26, 24);
     x.font=`400 19px ${MONO}`; x.fillStyle=GREY;
-    const sub = d.kind==='ibs' ? ['Paper account, SPY QQQ IWM DIA MDY','Decides once a day, 15:50 New York'] : ['Paper account, QQQ options','Intraday, VWAP / EMA / range signals'];
+    const sub = d.kind==='hold' ? ['S&P 500 in euros, dividends in','Buys once, never sells'] : d.kind==='ibs' ? ['IBS on SPY QQQ IWM DIA MDY + DAX Tuesday','Decides 15:50 New York, Mondays 17:25 Berlin'] : ['Paper account, QQQ options','Intraday, VWAP / EMA / range signals'];
     sub.forEach((s,i)=>x.fillText(s,26,78+i*26));
     x.fillStyle=INK; x.fillRect(26,148,w-52,2);
     x.font=`700 21px ${MONO}`; x.fillStyle=d.mode==='off'?RED:INK; x.fillText(d.label, 26, 166);
@@ -909,8 +926,8 @@ class Agent {
     if(d.kind==='ibs'){
       x.fillText('IBS · WHERE EACH ETF CLOSED IN ITS DAY RANGE', 48, 40);
       const z=d.last, syms=['SPY','QQQ','IWM','DIA','MDY'], top=130, bot=h-110, H=bot-top, bw=170, gap=(w-96-bw*5)/4, Y=v=>bot-v*H;
-      x.fillStyle=INK; x.fillRect(48,Y(.1),w-96,2); x.fillRect(48,Y(.8),w-96,2);
-      x.font=`400 22px ${MONO}`; x.fillText('0.10  BUY BELOW', w-300, Y(.1)+10); x.fillText('0.80  SELL ABOVE', w-300, Y(.8)-34);
+      x.fillStyle=INK; x.fillRect(48,Y(.1),w-96,2); x.fillRect(48,Y(.5),w-96,2);
+      x.font=`400 22px ${MONO}`; x.fillText('0.10  BUY BELOW', w-300, Y(.1)+10); x.fillText('0.50  SELL ABOVE', w-300, Y(.5)-34);
       syms.forEach((s,i)=>{ const v=z&&z.ibs&&z.ibs[s]!=null?+z.ibs[s]:null, X=48+i*(bw+gap), held=z&&z.held.includes(s);
         x.strokeStyle=LIGHT; x.lineWidth=2; x.strokeRect(X,top,bw,H);
         if(v!=null){ x.fillStyle=v<.1?RED:INK; x.fillRect(X,Y(v),bw,bot-Y(v)); }
@@ -918,6 +935,9 @@ class Agent {
         x.font=`400 24px ${MONO}`; x.fillStyle=GREY; x.fillText(v!=null?v.toFixed(2):'–', X+bw/2, top-40);
         if(held){ x.fillStyle=RED; x.fillRect(X,top-6,bw,6); x.font=`700 20px ${MONO}`; x.fillText('HELD', X+bw/2, top+14); }
         x.textAlign='left'; });
+    } else if(d.kind==='hold'){
+      x.fillText('JUST HOLDING THE S&P 500  ·  NO DECISIONS', 48, 40);
+      x.font=`800 120px ${SANS}`; x.fillText(money(d.total), 48, 160);
     } else {
       const bars=d.bars||[];
       x.fillText(`QQQ  ${bars.length?bars[0].day:''}  ·  VWAP / EMA 9 21 50  ·  ${d.todayTrades.length} TRADES`, 48, 40);

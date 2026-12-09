@@ -41,6 +41,9 @@ def _load(path: str = str(DATA)):
     sig[val < LO] = 1
     sig = sig.ffill().fillna(0)
     rf = (d["SPY"].irx.reindex(idx).ffill().fillna(0) / 100 / 252)
+    # just holding the S&P 500 in EUR with dividends (SPY close here is dividend-adjusted, like SXR8)
+    fx = d["EURUSD"].close.reindex(idx).ffill().bfill()  # ponytail: no EUR/USD before 2005 -> flat 2003-04
+    hold = d["SPY"].close.reindex(idx) / fx
     # Turnaround Tuesday DAX trades: (Monday, Wednesday, return after costs)
     c = d["DAX"].close.dropna()
     ma, dw, tt = c.rolling(TT_MA).mean(), c.index.dayofweek, []
@@ -48,14 +51,14 @@ def _load(path: str = str(DATA)):
         if dw[i] == 0 and dw[i + 1] == 1 and dw[i + 2] == 2 and c.iloc[i] < ma.iloc[i]:
             nights = (c.index[i + 2] - c.index[i]).days
             tt.append((c.index[i], c.index[i + 2], float(c.iloc[i + 2] / c.iloc[i] - 1 - TT_COST - TT_FIN * nights / 365)))
-    return px, val, sig, rf, tt
+    return px, val, sig, rf, tt, hold
 
 
 def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -> dict:
-    px, val, sig, rf, tt = _load(path)
+    px, val, sig, rf, tt, hold = _load(path)
     full = px.index
     sl = slice(pd.Timestamp(start), pd.Timestamp(end))
-    px, val, sig, rf = px.loc[sl], val.loc[sl], sig.loc[sl], rf.loc[sl]
+    px, val, sig, rf, hold = px.loc[sl], val.loc[sl], sig.loc[sl], rf.loc[sl], hold.loc[sl]
     if len(px) < 2:
         raise ValueError(f"pick at least two trading days between {full[0].date()} and {full[-1].date()}")
     w = sig.div(np.maximum(sig.sum(axis=1), SLOTS), axis=0)
@@ -69,6 +72,13 @@ def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -
     for mon, wed, ret in tt:
         daily[on(wed)] += ret
     eq = equity0 * (1 + daily).cumprod()
+    hq = equity0 * hold / hold.iloc[0]
+    # 50/50 bot + hold, back to 50/50 on the first trading day of each year
+    mix, v, ep, hp = [], equity0, eq.shift().fillna(equity0), hq.shift().fillna(equity0)
+    for _, g in pd.DataFrame({"b": eq, "h": hq}).groupby(eq.index.year):
+        part = pd.DataFrame({"b": v / 2 * g.b / ep[g.index[0]], "h": v / 2 * g.h / hp[g.index[0]]})
+        mix.append(part); v = part.iloc[-1].sum()
+    halves = pd.concat(mix); mx = halves.sum(axis=1)
     buys = {on(m): m for m, _, _ in tt}
     sells = {on(wd): (m, wd, x) for m, wd, x in tt}
     rows, trades, open_, prev, dax = [], [], {}, [], False
@@ -90,6 +100,8 @@ def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -
         if day in buys:
             orders.append("BUY DAX"); dax = True
         rows.append({"day": str(day.date()), "equity": round(float(eq.iloc[i]), 2), "spy": round(float(px.at[day, "SPY"]), 2),
+                     "hold": round(float(hq.iloc[i]), 2), "mix": round(float(mx.iloc[i]), 2),
+                     "mix_b": round(float(halves.b.iloc[i]), 2), "mix_h": round(float(halves.h.iloc[i]), 2),
                      "ibs": {t: (None if pd.isna(val.at[day, t]) else round(float(val.at[day, t]), 3)) for t in ETFS},
                      "held": now + (["DAX"] if dax else []), "orders": orders})
         prev = now
@@ -108,6 +120,9 @@ def run(start: str, end: str, equity0: float = 5_000.0, path: str = str(DATA)) -
         "avg_loss": float(tr.ret[tr.ret <= 0].mean()) if (len(tr) and (tr.ret <= 0).any()) else 0.0,
         "in_market": float((exp > 0).mean()), "cost_bps": COST_BPS,
     }
+    for k, e in (("hold", hq), ("mix", mx)):
+        summary.update({f"{k}_ret": float(e.iloc[-1] / equity0 - 1), f"{k}_cagr": float((e.iloc[-1] / equity0) ** (1 / yrs) - 1),
+                        f"{k}_dd": float(-(e / e.cummax() - 1).min())})
     return {"rows": rows, "trades": trades, "summary": summary, "range": [str(full[0].date()), str(full[-1].date())]}
 
 
