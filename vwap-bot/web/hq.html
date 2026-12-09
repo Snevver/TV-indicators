@@ -1004,14 +1004,14 @@ class Agent {
     else if(m==='trade'){ T.sp=.18; T.hp=.05; T.hy=Math.sin(t*.8)*.06; T.a0=T.a1=-.7; T.z0=T.z1=.02; T.e0=-.7+Math.sin(t*13)*.1; T.e1=-.7+Math.sin(t*13+1.9)*.1; T.k=.06; }
     else if(m==='decide'){ T.a1=-2.0; T.z1=-.25; T.e1=-2.35; T.hp=-.12; T.hy=Math.sin(t*1.3)*.25; T.sp=.02; }       // hand to chin
     else if(m==='rest'){ T.a0=T.a1=.38; T.z0=T.z1=.2; T.e0=T.e1=-.55; T.hp=.22; T.hy=Math.sin(t*.25)*.1; T.yaw=.35; }   // hands behind the back, a gallery attendant
-    else if(m==='sit'){ T.sit=1; T.sp=.25+Math.sin(t*.8)*.02; T.hp=.3; T.hy=Math.sin(t*.2)*.2; T.a0=T.a1=-.9; T.z0=T.z1=.12; T.e0=T.e1=-.6; T.yaw=.5; }  // on the floor, arms on the knees
+    else if(m==='sit'){ T.sit=1; T.sp=.25+Math.sin(t*.8)*.02; T.hp=.3; T.hy=Math.sin(t*.2)*.2; T.a0=T.a1=-.9; T.z0=T.z1=.12; T.e0=T.e1=-.6; T.yaw=-.6; }  // on the floor beside the lectern, arms on the knees
     else if(m==='off'){ T.a0=T.a1=0; T.z0=T.z1=.03; T.e0=T.e1=-.05; T.hp=.55; T.sp=.2; T.sy=-.04; T.k=.12; }
     if(this.react){ this.reactT+=dt; const r=this.reactT;
       if(this.react==='win'){ T.yaw=Math.PI; T.a0=T.a1=-2.75; T.z0=T.z1=.38; T.e0=T.e1=-.15+Math.sin(t*9)*.1; T.hp=-.25; T.hy=0; T.sp=-.06; T.sy=Math.abs(Math.sin(r*6))*.1*(r<3?1:0); T.k=Math.abs(Math.sin(r*6))*.15*(r<3?1:0); }
       else { T.yaw=.25; T.a0=T.a1=-2.45; T.z0=T.z1=-.15; T.e0=T.e1=-2.3; T.hp=.45; T.sp=.22; T.hy=0; T.k=.1; }        // hands on head
       if(r>6){ this.react=null; this.drawGlass(); } }
     for(const key in T) P[key]+=(T[key]-P[key])*k;
-    this.fig.rotation.y=Math.PI+P.yaw;
+    this.fig.rotation.y=Math.PI+P.yaw; this.fig.position.set(P.sit*.95,0,P.sit*.25);  // sitting: step clear of the lectern
     this.pelvis.position.y=.98+P.sy-P.k*.35-P.sit*.83;
     this.legs.forEach(l=>{ l.hip.rotation.x=-P.k*1.2-P.sit*2.0; l.knee.rotation.x=P.k*2.4+P.sit*1.4; });
     this.spine.rotation.x=P.sp+P.k*.6;
