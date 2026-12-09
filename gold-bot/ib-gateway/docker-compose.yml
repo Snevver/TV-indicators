@@ -1,0 +1,16 @@
+# IB Gateway for Mr Gold, PAPER login only, reachable only from this machine (127.0.0.1:4002).
+# Login comes from ~/.config/gold-bot/ibkr-login.env (TWS_USERID=..., TWS_PASSWORD=...), never from the repo.
+# Start: sudo docker compose up -d      Logs: sudo docker compose logs -f
+services:
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:stable
+    restart: unless-stopped
+    env_file: ${HOME}/.config/gold-bot/ibkr-login.env
+    environment:
+      TRADING_MODE: paper
+      READ_ONLY_API: "no"
+      TWOFA_TIMEOUT_ACTION: restart
+      AUTO_RESTART_TIME: "11:59 PM"
+      TIME_ZONE: Europe/Amsterdam
+    ports:
+      - "127.0.0.1:4002:4004"   # paper API port
