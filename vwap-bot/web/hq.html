@@ -848,6 +848,7 @@ const column=new THREE.Mesh(new THREE.BoxGeometry(1.2,16,1.2), conc); column.pos
 [bench,column].forEach(m=>{m.castShadow=m.receiveShadow=true});
 const WOOD=new THREE.MeshStandardMaterial({color:0x5a4330, roughness:.95});
 if(SWAMP){  // ---------- the swamp: mirror water, mist, fireflies, mossy trees, lily pads, cattails
+  const at=(o,x,y,z)=>{ o.position.set(x,y,z); return o; };
   const R=(()=>{ let q=7; return ()=>((q=Math.imul(q^q>>>15,2246822519)+0x9e3779b9|0)>>>0)/4294967296; })();
   const soft=(r,g,b)=>{ const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d'), gr=x.createRadialGradient(64,64,0,64,64,64);
     gr.addColorStop(0,`rgba(${r},${g},${b},1)`); gr.addColorStop(.35,`rgba(${r},${g},${b},.45)`); gr.addColorStop(1,`rgba(${r},${g},${b},0)`); x.fillStyle=gr; x.fillRect(0,0,128,128);
@@ -873,12 +874,12 @@ if(SWAMP){  // ---------- the swamp: mirror water, mist, fireflies, mossy trees,
     const p=lilyPad(.3+R()*.5); p.position.set(X,.012,Z); p.rotation.y=R()*7; p.receiveShadow=true; scene.add(p);
     if(R()<.35){ const f=new THREE.Group(); f.position.set(X+(R()-.5)*.2,.03,Z+(R()-.5)*.2);
       for(let k=0;k<8;k++){ const pe=new THREE.Mesh(new THREE.SphereGeometry(.09,16,10), PETAL); pe.scale.set(.45,.3,1); const a=k/8*Math.PI*2; pe.position.set(Math.cos(a)*.09,.06,Math.sin(a)*.09); pe.rotation.set(-.5,-a+Math.PI/2,0); pe.rotation.order='YXZ'; f.add(pe); }
-      f.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(.05,12,8), GOLD),{position:new THREE.Vector3(0,.09,0)})); scene.add(f); flowers.push(f); } }
+      f.add(at(new THREE.Mesh(new THREE.SphereGeometry(.05,12,8), GOLD),0,.09,0)); scene.add(f); flowers.push(f); } }
   const REED=new THREE.MeshStandardMaterial({color:0x6e7d3c, roughness:.8}), CAT=new THREE.MeshStandardMaterial({color:0x5a3a22, roughness:.9});
   for(let i=0;i<70;i++){ const cx=(R()-.5)*44, cz=-12+R()*16; if(Math.abs(cx)<6 && cz>-12 && cz<3) continue;
     for(let k=0;k<5+R()*6;k++){ const h=.9+R()*1.6, g=new THREE.Group(); g.position.set(cx+(R()-.5)*.8,0,cz+(R()-.5)*.8); g.rotation.set((R()-.5)*.25,0,(R()-.5)*.25);
-      g.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(.01,.018,h,6), REED),{position:new THREE.Vector3(0,h/2,0)}));
-      if(R()<.5) g.add(Object.assign(new THREE.Mesh(new THREE.CapsuleGeometry(.035,.22,4,10), CAT),{position:new THREE.Vector3(0,h-.12,0)}));
+      g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.01,.018,h,6), REED),0,h/2,0));
+      if(R()<.5) g.add(at(new THREE.Mesh(new THREE.CapsuleGeometry(.035,.22,4,10), CAT),0,h-.12,0));
       scene.add(g); } }
   const mistTex=soft(225,235,225), mists=[];
   for(let i=0;i<26;i++){ const m=new THREE.Mesh(new THREE.PlaneGeometry(9+R()*8,2.2+R()*1.6), new THREE.MeshBasicMaterial({map:mistTex, transparent:true, opacity:.16+R()*.12, depthWrite:false, fog:false}));
