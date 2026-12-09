@@ -359,17 +359,21 @@ function buildAgents(){
   const R=S.ibs;
   if(R){
     const z=R[R.length-1], prev=R[R.length-2];
+    function openAt(tz,a,b){ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+      const m=+p.hour*60+ +p.minute; return !['Sat','Sun'].includes(p.weekday) && m>=a && m<b; }
     let mode='rest', label='WAITING FOR 15:50';
     const mins=n.h*60+n.m;
     if(z){ mode = z.held.length?'trade':'rest'; label = z.held.length?'HOLDING '+z.held.join(' '):'IN CASH'; }
     if(S.book==='paper' && n.wk && mins>=945 && mins<953){mode='decide';label='DECIDING · 15:50'}
+    const xetra=openAt('Europe/Berlin',540,1050), us=openAt('America/New_York',570,960);  // ponytail: weekends only, holidays not known
+    if(S.book==='paper' && !us && !xetra){mode='sit';label='MARKETS CLOSED · WAITING'}
     if(S.demo && Demo.mode.__ibs) ({mode,label}=Demo.mode.__ibs);
     const inR=R.filter(r=>inRange(r.day));
     const total = z && z.mix!=null ? z.mix_b-z.b_in : inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
     out.push({id:'__ibs', name:'Tuesday Tom', kind:'ibs', color:IBSCOL, mode, label,
       line: z?`Last decision ${z.day}: ${z.orders.length?z.orders.join(', '):'no change'}`:'First decision at 15:50 New York time.',
       dayPnl: z&&prev ? z.equity-prev.equity : z&&z.mix!=null ? z.mix_b-z.b_in : 0, total, rows:R.slice(-30), last:z||null});
-    if(z && z.mix!=null) out.push({id:'__hold', name:'Steady Eddie', kind:'hold', color:'#b8b4ab', mode:'trade', label:'HOLDING S&P 500',
+    if(z && z.mix!=null) out.push({id:'__hold', name:'Steady Eddie', kind:'hold', color:'#b8b4ab', ...(S.book==='paper' && !openAt('Europe/Berlin',540,1050) ? {mode:'sit', label:'XETRA CLOSED · WAITING'} : {mode:'trade', label:'HOLDING S&P 500'}),
       line:'Half the money, never sells. S&P 500 with dividends, in euros (like SXR8). Topped up or trimmed back to half every January.', dayPnl: prev ? z.mix_h-prev.mix_h : z.mix_h-z.h_in,  // first day: change since the start
       total: z.mix_h-z.h_in, bars:[], todayTrades:[],
       trend: S.book==='replay' ? R.slice(-260).map(r=>r.hold) : (S.sxr8||[]), trendLabel: S.book==='replay' ? 'S&P 500 IN EUROS · LAST YEAR (SIMULATED)' : 'SXR8 · S&P 500 IN EUROS · LAST 4 MONTHS'});
@@ -422,7 +426,7 @@ function renderPods(){
   $('#pods').innerHTML=HQ.agents.map(a=>`<div class="glass pod ${a.mode}" data-agent="${esc(a.id)}" style="--c:${a.color}"><div class="av"></div><b>${esc(a.name)}</b><div class="note">${esc(a.label)}</div><div class="num ${cls(a.dayPnl)}">${money(a.dayPnl)}</div></div>`).join('');
 }
 
-function badgeCls(m){return m==='trade'?'trade':m==='off'?'off':m==='rest'?'rest':m==='decide'?'decide':''}
+function badgeCls(m){return m==='trade'?'trade':m==='off'?'off':m==='rest'||m==='sit'?'rest':m==='decide'?'decide':''}
 function renderDossier(ts){
   const a=HQ.agents.find(x=>x.id===S.sel); if(!a){$('#dossier').innerHTML='<div class="note">No agents yet.</div>';return}
   const head=`<div class="k">Agent dossier</div><h2 style="margin-top:6px"><span class="dot" style="--c:${a.color}"></span>${esc(a.name)}<span class="badge ${badgeCls(a.mode)}">${esc(a.label)}</span></h2>`;
@@ -900,7 +904,7 @@ class Agent {
     this.pts=new THREE.Points(pg, new THREE.PointsMaterial({color:0x111111, size:.07})); this.pts.frustumCulled=false; this.pts.visible=false; spot.add(this.pts);
     // click target
     this.hit=new THREE.Mesh(new THREE.BoxGeometry(5,7,6), new THREE.MeshBasicMaterial({visible:false})); this.hit.position.set(0,3.4,-10); this.hit.userData.agent=this; g.add(this.hit);
-    this.pose={yaw:0,sp:0,sy:0,hy:0,hp:0,a0:0,a1:0,z0:0,z1:0,e0:0,e1:0,k:0};
+    this.pose={yaw:0,sp:0,sy:0,hy:0,hp:0,a0:0,a1:0,z0:0,z1:0,e0:0,e1:0,k:0,sit:0};
   }
   update(d){ this.d=d; this.mode=d.mode; this.drawScreen(); this.drawLetter(); this.drawPlacard(); this.drawGlass(); }
   drawLetter(){
@@ -929,7 +933,7 @@ class Agent {
   }
   drawGlass(){
     const {x,c,tex}=this.glass.userData.t; x.fillStyle='#0c0c0c'; x.fillRect(0,0,c.width,c.height);
-    const on=this.d.mode!=='rest'&&this.d.mode!=='off';
+    const on=!['rest','off','sit'].includes(this.d.mode);
     x.fillStyle=on?'#f4f2ed':'#333'; x.font=`700 30px ${MONO}`; x.fillText(money(this.d.dayPnl), 18, 58);
     x.fillStyle=this.d.mode==='trade'?RED:'#555'; x.fillRect(18,92,c.width-36,6); tex.needsUpdate=true;
   }
@@ -995,11 +999,12 @@ class Agent {
   tick(dt, sel, hov){
     this.t+=dt; const t=this.t, m=this.mode, P=this.pose, k=1-Math.exp(-dt*4.5);
     // base: standing at the lectern, facing the display (yaw 0 = facing -z here)
-    let T={yaw:0, sp:.04, sy:0, hy:Math.sin(t*.35)*.12, hp:-.18, a0:.05, a1:.05, z0:.06, z1:.06, e0:-.1, e1:-.1, k:0};
+    let T={yaw:0, sp:.04, sy:0, hy:Math.sin(t*.35)*.12, hp:-.18, a0:.05, a1:.05, z0:.06, z1:.06, e0:-.1, e1:-.1, k:0, sit:0};
     if(m==='scan'){ T.a1=-.62; T.e1=-.75+Math.sin(t*.9)*.05; T.hy=Math.sin(t*.5)*.32; T.hp=-.1+Math.sin(t*.37)*.06; }
     else if(m==='trade'){ T.sp=.18; T.hp=.05; T.hy=Math.sin(t*.8)*.06; T.a0=T.a1=-.7; T.z0=T.z1=.02; T.e0=-.7+Math.sin(t*13)*.1; T.e1=-.7+Math.sin(t*13+1.9)*.1; T.k=.06; }
     else if(m==='decide'){ T.a1=-2.0; T.z1=-.25; T.e1=-2.35; T.hp=-.12; T.hy=Math.sin(t*1.3)*.25; T.sp=.02; }       // hand to chin
     else if(m==='rest'){ T.a0=T.a1=.38; T.z0=T.z1=.2; T.e0=T.e1=-.55; T.hp=.22; T.hy=Math.sin(t*.25)*.1; T.yaw=.35; }   // hands behind the back, a gallery attendant
+    else if(m==='sit'){ T.sit=1; T.sp=.25+Math.sin(t*.8)*.02; T.hp=.3; T.hy=Math.sin(t*.2)*.2; T.a0=T.a1=-.9; T.z0=T.z1=.12; T.e0=T.e1=-.6; T.yaw=.5; }  // on the floor, arms on the knees
     else if(m==='off'){ T.a0=T.a1=0; T.z0=T.z1=.03; T.e0=T.e1=-.05; T.hp=.55; T.sp=.2; T.sy=-.04; T.k=.12; }
     if(this.react){ this.reactT+=dt; const r=this.reactT;
       if(this.react==='win'){ T.yaw=Math.PI; T.a0=T.a1=-2.75; T.z0=T.z1=.38; T.e0=T.e1=-.15+Math.sin(t*9)*.1; T.hp=-.25; T.hy=0; T.sp=-.06; T.sy=Math.abs(Math.sin(r*6))*.1*(r<3?1:0); T.k=Math.abs(Math.sin(r*6))*.15*(r<3?1:0); }
@@ -1007,8 +1012,8 @@ class Agent {
       if(r>6){ this.react=null; this.drawGlass(); } }
     for(const key in T) P[key]+=(T[key]-P[key])*k;
     this.fig.rotation.y=Math.PI+P.yaw;
-    this.pelvis.position.y=.98+P.sy-P.k*.35;
-    this.legs.forEach(l=>{ l.hip.rotation.x=-P.k*1.2; l.knee.rotation.x=P.k*2.4; });
+    this.pelvis.position.y=.98+P.sy-P.k*.35-P.sit*.83;
+    this.legs.forEach(l=>{ l.hip.rotation.x=-P.k*1.2-P.sit*2.0; l.knee.rotation.x=P.k*2.4+P.sit*1.4; });
     this.spine.rotation.x=P.sp+P.k*.6;
     this.neck.rotation.set(P.hp, P.hy, 0);
     const [L,R]=this.arms; L.sh.rotation.set(P.a0,0,-P.z0); R.sh.rotation.set(P.a1,0,P.z1); L.el.rotation.x=P.e0; R.el.rotation.x=P.e1;
