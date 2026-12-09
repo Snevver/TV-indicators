@@ -116,6 +116,10 @@ def cycle(state_dir: Path, cfg: dict, broker=None) -> dict:
     p = compute(bars, start, cfg["equity"], cfg["risk"])
     p.update(started=_iso(start), mode=cfg["mode"], risk=cfg["risk"], equity_start=cfg["equity"],
              updated=time.time(), log=old.get("log", []))
+    # signals Sven cancelled by hand (one key per line): never placed again
+    skip = state_dir / "skip.txt"
+    gone = set(skip.read_text().split()) if skip.exists() else set()
+    p["pending"] = [o for o in p["pending"] if o["key"] not in gone]
     p["state"], p["line"] = status_line(p)
     ev = events(old, p) if old else []
     if broker:
