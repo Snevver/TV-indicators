@@ -36,11 +36,12 @@ class Store:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        new = not self.path.exists()
         self.db = sqlite3.connect(self.path, timeout=10, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.db.execute("pragma journal_mode=wal")
-        if not self.db.execute("select 1 from bots").fetchone():
+        if new:  # only a brand-new book gets the default bots; an emptied one stays empty
             for c in default_bots():
                 self.save_bot(c)
 
