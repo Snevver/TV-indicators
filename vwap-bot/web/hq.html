@@ -67,6 +67,11 @@ body.isdemo .demo{display:inline-block}
 #right{right:14px;top:calc(var(--top) + 10px);bottom:calc(var(--dock) + 24px);width:var(--right);overflow:auto;scrollbar-width:thin}
 #dock{left:14px;right:14px;bottom:12px;height:var(--dock);display:flex;flex-direction:column;overflow:hidden;transition:height .25s ease}
 body.hidehud #left,body.hidehud #right,body.hidehud #dock{display:none}
+/* clean mode (the space page): only the total until you click a planet */
+body.clean #left .tiles,body.clean #left .roster,body.clean #left .truth{display:none}
+body.clean #left{bottom:auto}
+body.clean:not(.picked) #right,body.clean:not(.picked) #dock{display:none}
+#closeDossier{float:right;border:0;background:none;color:inherit;font-size:18px;cursor:pointer;opacity:.6}#closeDossier:hover{opacity:1}
 .big{font-size:40px;font-weight:800;font-family:var(--mono);letter-spacing:-.02em;text-shadow:0 0 24px currentColor}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}
 .tile{background:var(--glass2);border:1px solid var(--line);border-radius:10px;padding:8px 9px}
@@ -251,7 +256,7 @@ body[data-style=brutal] .demo{background:#ff2d1a;color:#fff;border-radius:0}
   </div>
 </div>
 
-<div class="hint" id="hint">DRAG TO ORBIT · SCROLL TO ZOOM · CLICK AN AGENT · H HIDES PANELS</div>
+<div class="hint" id="hint">DRAG TO SPIN · SCROLL TO ZOOM · CLICK A PLANET FOR DETAILS · ESC TO CLOSE</div>
 <div class="toast glass" id="toast"></div>
 <div class="tip" id="tip"></div>
 <div class="modal" id="modal"><div class="glass pad" id="modalBody"></div></div>
@@ -429,7 +434,7 @@ function renderPods(){
 function badgeCls(m){return m==='trade'?'trade':m==='off'?'off':m==='rest'||m==='sit'?'rest':m==='decide'?'decide':''}
 function renderDossier(ts){
   const a=HQ.agents.find(x=>x.id===S.sel); if(!a){$('#dossier').innerHTML='<div class="note">No agents yet.</div>';return}
-  const head=`<div class="k">Agent dossier</div><h2 style="margin-top:6px"><span class="dot" style="--c:${a.color}"></span>${esc(a.name)}<span class="badge ${badgeCls(a.mode)}">${esc(a.label)}</span></h2>`;
+  const head=`<button id="closeDossier" title="Close (Esc)">✕</button><div class="k">Agent dossier</div><h2 style="margin-top:6px"><span class="dot" style="--c:${a.color}"></span>${esc(a.name)}<span class="badge ${badgeCls(a.mode)}">${esc(a.label)}</span></h2>`;
   if(a.kind==='ibs'){ $('#dossier').innerHTML=head+ibsBody(); return; }
   if(a.kind==='hold'){ const R=S.ibs, z=R[R.length-1];
     $('#dossier').innerHTML=head+`<div class="pnl ${cls(a.total)}">${money(a.total)}</div><div class="note">Half the money in the S&P 500 since ${esc(R[0].day)}${z.hold_qty!=null?` · ${z.hold_qty} SXR8 held`:''}</div>${z.hold!=null?lines(R.map(r=>[r.mix,r.hold]),['var(--warn)','#d8d5ce']):lines(R.map(r=>[r.mix,r.mix_h]),['var(--warn)','#b8b4ab'])}
@@ -501,9 +506,11 @@ async function setBot(patch){
   if(!S.demo) await fetch('api/bot?book='+S.book,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({name:S.sel},patch))});
   render();
 }
+function unpick(){ document.body.classList.remove('picked'); window.dispatchEvent(new Event('hq:home')); }
+if(!/gallery|swamp/.test(location.pathname+location.search)) document.body.classList.add('clean');
 function selectAgent(id, from3d){
   if(!HQ.agents.find(a=>a.id===id)) return;
-  S.sel=id; render(); if(!from3d) window.dispatchEvent(new CustomEvent('hq:focus',{detail:{id}}));
+  S.sel=id; document.body.classList.add('picked'); render(); if(!from3d) window.dispatchEvent(new CustomEvent('hq:focus',{detail:{id}}));
 }
 
 // ---------- logbook: options trades and IBS decisions, each with its "why"
@@ -641,10 +648,11 @@ function drawPtd(ts){
 // ---------- events
 function setDock(open){ document.body.classList.toggle('dockopen',open); $('#dockBtn').textContent=open?'▾ Close':'▴ Open'; setTimeout(renderChart,280); }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-r],[data-b],[data-agent],[data-tog],[data-set],[data-day],[data-tab],tr.t,#x,#prev,#next,#mPrev,#mNext,#modal,#dockBtn,#liteBtn,#hudBtn');
+  const t=e.target.closest('[data-r],[data-b],[data-agent],[data-tog],[data-set],[data-day],[data-tab],tr.t,#x,#closeDossier,#prev,#next,#mPrev,#mNext,#modal,#dockBtn,#liteBtn,#hudBtn');
   if(!t) return;
   if(t.dataset.r){S.range=t.dataset.r;render()}
   else if(t.dataset.b){S.book=t.dataset.b;S.day=null;S.month=null;S.seen=null;load()}
+  else if(t.id==='closeDossier'){unpick()}
   else if(t.dataset.agent){selectAgent(t.dataset.agent)}
   else if(t.dataset.tog){const b=S.data.bots.find(x=>x.name===S.sel);setBot({[t.dataset.tog]:!b[t.dataset.tog]})}
   else if(t.dataset.set){const v=t.dataset.set==='dte'?+t.dataset.val:t.dataset.val;setBot({[t.dataset.set]:v})}
@@ -701,7 +709,7 @@ document.addEventListener('toggle',e=>{if(e.target.id==='ctlBox')S.ctlOpen=e.tar
 document.addEventListener('change',e=>{const k=e.target.dataset.num;if(!k)return;let v=+e.target.value;if(e.target.dataset.unit==='%')v=v/100;setBot({[k]:v})});
 document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return;
   if(e.key==='h'||e.key==='H') document.body.classList.toggle('hidehud');
-  if(e.key==='Escape') $('#modal').style.display='none'; });
+  if(e.key==='Escape'){ if($('#modal').style.display==='flex') $('#modal').style.display='none'; else unpick(); } });
 window.addEventListener('resize',()=>S.data&&renderChart());
 
 function no3d(why){ document.body.classList.add('no3d'); console.warn('3D off:', why); }
@@ -1276,7 +1284,8 @@ function pick(ev){ const r=canvas.getBoundingClientRect(); mouse.set((ev.clientX
 canvas.addEventListener('pointermove',ev=>{ hov=pick(ev); canvas.style.cursor=hov?'pointer':'grab'; });
 canvas.addEventListener('pointerdown',ev=>{ down=[ev.clientX,ev.clientY]; });
 canvas.addEventListener('pointerup',ev=>{ if(!down||Math.hypot(ev.clientX-down[0],ev.clientY-down[1])>5) return; const a=pick(ev); if(a){ HQ.select(a.id); focus(a.id); } });
-canvas.addEventListener('dblclick',()=>home());
+canvas.addEventListener('dblclick',()=>{ document.body.classList.remove('picked'); home(); });
+window.addEventListener('hq:home',()=>home());
 
 // ---------- render loop; slow machines drop shadows and resolution on their own
 function resize(){ const w=canvas.clientWidth, h=canvas.clientHeight; if(!w||!h) return; renderer.setPixelRatio(HQ.lite?1:Math.min(devicePixelRatio,1.75)); renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); }
