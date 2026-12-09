@@ -39,7 +39,8 @@ def make_handler(books: dict[str, Path]):
 
         def _file(self, f: Path, cache: bool = False):
             b = f.read_bytes()
-            ct = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}.get(f.suffix, "text/plain; charset=utf-8")
+            ct = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                  ".woff2": "font/woff2"}.get(f.suffix, "text/plain; charset=utf-8")
             self.send_response(200)
             self.send_header("Content-Type", ct)
             self.send_header("Content-Length", str(len(b)))
@@ -72,9 +73,10 @@ def make_handler(books: dict[str, Path]):
                 return self._file(WEB / "hq.html")
             if u.path == "/classic":
                 return self._file(WEB / "index.html")
-            if u.path.startswith("/vendor/"):
+            if u.path.startswith(("/vendor/", "/fonts/")):
                 f = (WEB / u.path.lstrip("/")).resolve()
-                if f.is_file() and (WEB / "vendor").resolve() in f.parents:
+                root = (WEB / u.path.split("/")[1]).resolve()
+                if f.is_file() and root in f.parents:
                     return self._file(f, cache=True)
             self._json({"error": "not found"}, 404)
 

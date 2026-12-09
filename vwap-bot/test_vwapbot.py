@@ -155,7 +155,9 @@ def test_store_and_web_api():
         assert b"ORBITAL DESK" in urllib.request.urlopen(base + "/").read()
         assert b"VWAP BOTS" in urllib.request.urlopen(base + "/classic").read()
         assert b"Three.js Authors" in urllib.request.urlopen(base + "/vendor/three.module.min.js").read(400)
-        for bad in ("/vendor/../vwapbot/web.py", "/vendor/%2e%2e/run.py"):
+        assert urllib.request.urlopen(base + "/fonts/archivo-latin-800-normal.woff2").headers["Content-Type"] == "font/woff2"
+        assert b"OrbitControls" in urllib.request.urlopen(base + "/vendor/addons/controls/OrbitControls.js").read()
+        for bad in ("/vendor/../vwapbot/web.py", "/vendor/%2e%2e/run.py", "/fonts/../hq.html"):
             try:
                 urllib.request.urlopen(base + bad)
                 raise AssertionError("served a file outside vendor/")
