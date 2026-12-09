@@ -187,6 +187,17 @@ body[data-style=brutal] .tile .k{letter-spacing:0}
 body[data-style=brutal] .clock b{color:#111}
 body[data-style=brutal] #backdrop{background:repeating-linear-gradient(0deg,rgba(0,0,0,.06) 0 1px,transparent 1px 120px),repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 1px,transparent 1px 120px),#d8d5ce}
 body[data-style=brutal] .pod .av{border-radius:0;background:#111;box-shadow:none;border:0}
+/* space: dark, quiet glass; one thin line, no neon corners, no glows */
+body[data-style=space]{--bg:#01020a;--glass:rgba(8,11,24,.55);--glass2:rgba(14,18,36,.5);--line:rgba(170,190,255,.10);--line2:rgba(170,190,255,.22);--text:#e6eaf7;--muted:#8a93b3;--faint:#545c7a;--accent:#9fb4ff;--good:#7fe3b0;--goodtxt:#8ff0bd;--bad:#ff6b78;--badtxt:#ff8a94;--warn:#ffcf70}
+body[data-style=space] .glass{border-radius:16px;backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1);box-shadow:none}
+body[data-style=space] .glass::before,body[data-style=space] .glass::after{display:none}
+body[data-style=space] .big,body[data-style=space] .pnl{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:300;font-size:56px;letter-spacing:-.03em;text-shadow:none}
+body[data-style=space] .k{font-weight:500;letter-spacing:.22em;color:var(--faint)}
+body[data-style=space] .seg{background:transparent;border-color:transparent}
+body[data-style=space] .seg button{color:var(--muted)} body[data-style=space] .on{background:rgba(159,180,255,.12)!important;color:var(--text)!important;box-shadow:none}
+body[data-style=space] .brand .logo{border:1px solid var(--accent);box-shadow:0 0 0 3px rgba(159,180,255,.08);background:radial-gradient(circle,#000 45%,#ffb070 52%,transparent 70%)} body[data-style=space] .brand .logo::after{display:none}
+body[data-style=space] .badge{background:transparent;border:1px solid var(--line2);color:var(--muted)}
+body[data-style=space] .hint{color:var(--faint);opacity:.7}
 body[data-style=brutal] .pod .av::after{background:#ff2d1a;box-shadow:none;border-radius:0}
 body[data-style=brutal] .demo{background:#ff2d1a;color:#fff;border-radius:0}
 @media (max-width:900px){ body[data-style=brutal] .big,body[data-style=brutal] .pnl{font-size:44px} }
@@ -507,7 +518,7 @@ async function setBot(patch){
   render();
 }
 function unpick(){ document.body.classList.remove('picked'); window.dispatchEvent(new Event('hq:home')); }
-if(!/gallery|swamp/.test(location.pathname+location.search)) document.body.classList.add('clean');
+if(!/gallery|swamp/.test(location.pathname+location.search)){ document.body.classList.add('clean'); document.body.dataset.style='space'; }
 function selectAgent(id, from3d){
   if(!HQ.agents.find(a=>a.id===id)) return;
   S.sel=id; document.body.classList.add('picked'); render(); if(!from3d) window.dispatchEvent(new CustomEvent('hq:focus',{detail:{id}}));
@@ -800,7 +811,8 @@ renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-const INK='#111111', RED='#ff2d1a', PAPER='#f4f2ed', GREY='#6d6a64', LIGHT='#bdb9b0';
+const SPACE0=!/gallery|swamp/.test(location.pathname+location.search);  // space screens: light ink on dark glass
+const INK=SPACE0?'#e6eaf7':'#111111', RED=SPACE0?'#ff6b78':'#ff2d1a', PAPER=SPACE0?'#0a0e1f':'#f4f2ed', GREY=SPACE0?'#8a93b3':'#6d6a64', LIGHT=SPACE0?'#262d4a':'#bdb9b0';
 const SANS='Archivo,system-ui,sans-serif', MONO='"Space Mono",ui-monospace,monospace';
 const money = v => (v<0?'-':'+') + '€' + Math.abs(Math.round(v)).toLocaleString();
 const pnlCol = v => v<0?RED:INK;
