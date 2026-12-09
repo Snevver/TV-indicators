@@ -64,6 +64,15 @@ def make_handler(books: dict[str, Path]):
                     "days": s.days(),
                     "report": json.loads(rep) if rep else None,
                 })
+            if u.path == "/api/sxr8":  # Steady Eddie's wall chart: SXR8 daily closes, cached 10 min
+                import time
+                if time.time() - _px_cache.get("ts", 0) > 600:
+                    try:
+                        from .combo import yahoo
+                        _px_cache.update(ts=time.time(), series=yahoo("SXR8.DE")[0])
+                    except Exception:
+                        _px_cache["ts"] = time.time()
+                return self._json(_px_cache.get("series", []))
             if u.path == "/api/ibs":
                 f = books["paper"].parent / "ibs.json"
                 rows = json.loads(f.read_text()) if f.exists() else []

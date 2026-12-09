@@ -289,6 +289,7 @@ async function load(){
     try{
       S.data = await getJSON('api/summary?book='+S.book);
       S.ibs = S.book==='paper' ? await getJSON('api/ibs') : null;
+      try{ S.sxr8 = await getJSON('api/sxr8'); }catch(e){ S.sxr8=[]; }
     }catch(e){ S.demo=true; document.body.classList.add('isdemo'); Demo.init(); }
   }
   if(S.demo){ S.data = Demo.summary(S.book); S.ibs = S.book==='paper' ? Demo.ibs : null; }
@@ -370,7 +371,8 @@ function buildAgents(){
       dayPnl: z&&prev ? z.equity-prev.equity : 0, total, rows:R.slice(-30), last:z||null});
     if(z && z.mix!=null) out.push({id:'__hold', name:'Steady Eddie', kind:'hold', color:'#b8b4ab', mode:'trade', label:'HOLDING S&P 500',
       line:'Half the money, never sells. S&P 500 with dividends, in euros (like SXR8). Topped up or trimmed back to half every January.', dayPnl: prev ? z.mix_h-prev.mix_h : 0,
-      total: z.mix_h-z.h_in, bars:[], todayTrades:[]});
+      total: z.mix_h-z.h_in, bars:[], todayTrades:[],
+      trend: S.book==='replay' ? R.slice(-260).map(r=>r.hold) : (S.sxr8||[]), trendLabel: S.book==='replay' ? 'S&P 500 IN EUROS · LAST YEAR (SIMULATED)' : 'SXR8 · S&P 500 IN EUROS · LAST 4 MONTHS'});
   }
   return out;
 }
@@ -947,8 +949,18 @@ class Agent {
         if(held){ x.fillStyle=RED; x.fillRect(X,top-6,bw,6); x.font=`700 20px ${MONO}`; x.fillText('HELD', X+bw/2, top+14); }
         x.textAlign='left'; });
     } else if(d.kind==='hold'){
-      x.fillText('JUST HOLDING THE S&P 500  ·  NO DECISIONS', 48, 40);
-      x.font=`800 120px ${SANS}`; x.fillText(money(d.total), 48, 160);
+      const ys=d.trend||[];
+      x.fillText(d.trendLabel||'S&P 500', 48, 40);
+      if(ys.length>1){
+        const top=150, bot=h-80, L=48, R=w-48, lo=Math.min(...ys), hi=Math.max(...ys), pad=(hi-lo)*.08||1;
+        const X=i=>L+i/(ys.length-1)*(R-L), Y=v=>top+(hi+pad-v)/(hi-lo+2*pad)*(bot-top), chg=ys[ys.length-1]/ys[0]-1;
+        x.strokeStyle=LIGHT; x.lineWidth=2; [0,.5,1].forEach(f=>{ const y=top+f*(bot-top); x.beginPath(); x.moveTo(L,y); x.lineTo(R,y); x.stroke(); });
+        x.beginPath(); ys.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v))); x.lineTo(R,bot); x.lineTo(L,bot); x.closePath(); x.fillStyle='rgba(17,17,17,.08)'; x.fill();
+        x.beginPath(); ys.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v))); x.strokeStyle=INK; x.lineWidth=6; x.stroke();
+        x.fillStyle=chg<0?RED:INK; x.fillRect(X(ys.length-1)-9,Y(ys[ys.length-1])-9,18,18);
+        x.font=`800 64px ${SANS}`; x.fillStyle=chg<0?RED:INK; x.fillText(`${chg>=0?'+':''}${(chg*100).toFixed(1)}%`, 48, 82);
+        x.font=`400 26px ${MONO}`; x.fillStyle=GREY; x.textAlign='right'; x.fillText(`EDDIE ${money(d.total)}`, R, 82); x.textAlign='left';
+      } else { x.font=`800 120px ${SANS}`; x.fillText(money(d.total), 48, 160); }
     } else {
       const bars=d.bars||[];
       x.fillText(`QQQ  ${bars.length?bars[0].day:''}  ·  VWAP / EMA 9 21 50  ·  ${d.todayTrades.length} TRADES`, 48, 40);
