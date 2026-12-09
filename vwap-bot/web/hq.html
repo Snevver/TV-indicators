@@ -200,6 +200,13 @@ body[data-style=brutal] .demo{background:#ff2d1a;color:#fff;border-radius:0}
   <span class="demo" title="The live bot data could not be reached, so this is made-up example data">DEMO DATA</span>
   <div class="seg" id="range"></div>
   <div class="seg" id="book"></div>
+  <div class="seg" id="rp" style="display:none;align-items:center;gap:4px" title="Simulated: the IBS rules replayed on past prices, not the paper account">
+    <b style="padding:0 6px;color:var(--warn)">SIMULATED</b>
+    <input type="date" id="rpFrom" value="2020-01-02" min="2000-01-03" aria-label="Replay start">
+    <span>→</span><input type="date" id="rpTo" aria-label="Replay end">
+    <select id="rpSpeed" aria-label="Replay speed"><option value="5">1 week/s</option><option value="21" selected>1 month/s</option><option value="63">1 quarter/s</option><option value="252">1 year/s</option></select>
+    <button id="rpGo">▶ Play</button>
+  </div>
   <div class="seg"><button id="prev" aria-label="Previous day">◀</button><span id="dayLabel" class="num" style="padding:5px 8px"></span><button id="next" aria-label="Next day">▶</button></div>
   <div class="spacer"></div>
   <div class="seg"><button id="liteBtn" title="Lite mode: no glow effects, lower resolution, for slow machines">Lite</button><button id="hudBtn" title="Hide the panels (H)">Panels</button><a href="/classic" style="text-decoration:none"><button>Classic</button></a></div>
@@ -275,6 +282,9 @@ setInterval(tickClock,1000); tickClock();
 
 async function getJSON(u){ const r=await fetch(u); if(!r.ok) throw new Error(u+' '+r.status); return r.json(); }
 async function load(){
+  if(S.book==='replay'){ $('#rp').style.display='inline-flex'; S.data={bots:[],trades:[],days:[],status:{}}; S.bars=[]; S.range='All';
+    if(RP.rows.length) return rpShow(); S.ibs=[]; S.day=new Date().toISOString().slice(0,10); return render(); }
+  $('#rp').style.display='none'; rpPlay(false);
   if(!S.demo){
     try{
       S.data = await getJSON('api/summary?book='+S.book);
@@ -306,7 +316,7 @@ const tkey = t => t.bot+'|'+t.entry_time+'|'+t.exit_time;
 
 // a closed trade or a new IBS decision that appeared since the last refresh -> the agent reacts
 function detectNews(){
-  if(S.book!=='paper') return;
+  if(S.book!=='paper') return;  // replay reacts from rpTick
   const keys = new Set(S.data.trades.map(tkey));
   if(S.seen) S.data.trades.filter(t=>!S.seen.has(tkey(t))).forEach(t=>react(t.bot, t.pnl>0?'win':'loss', `${t.bot} closed a ${t.side} · ${money(t.pnl)}`));
   S.seen = keys;
@@ -346,7 +356,7 @@ function buildAgents(){
     let mode='rest', label='WAITING FOR 15:50';
     const mins=n.h*60+n.m;
     if(z){ mode = z.held.length?'trade':'rest'; label = z.held.length?'HOLDING '+z.held.join(' '):'PARKED IN T-BILLS'; }
-    if(n.wk && mins>=945 && mins<953){mode='decide';label='DECIDING · 15:50'}
+    if(S.book==='paper' && n.wk && mins>=945 && mins<953){mode='decide';label='DECIDING · 15:50'}
     if(S.demo && Demo.mode.__ibs) ({mode,label}=Demo.mode.__ibs);
     const inR=R.filter(r=>inRange(r.day));
     const total = inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
@@ -361,7 +371,7 @@ function buildAgents(){
 function render(){
   const D=S.data;
   $('#range').innerHTML=['Day','Week','Month','All'].map(r=>`<button class="${r===S.range?'on':''}" data-r="${r}">${r}</button>`).join('');
-  $('#book').innerHTML=['paper','backtest'].map(b=>`<button class="${b===S.book?'on':''}" data-b="${b}">${b==='paper'?'Paper':'Backtest'}</button>`).join('');
+  $('#book').innerHTML=['paper','replay'].map(b=>`<button class="${b===S.book?'on':''}" data-b="${b}">${b==='paper'?'Paper':'Replay'}</button>`).join('');
   $('#liteBtn').classList.toggle('on',HQ.lite);
   const dd=new Date(S.day+'T12:00:00');
   $('#dayLabel').textContent=dd.toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric',year:'2-digit'});
@@ -370,9 +380,9 @@ function render(){
   if(!S.sel || !HQ.agents.find(a=>a.id===S.sel)) S.sel=(HQ.agents[0]||{}).id;
   const ibsA = HQ.agents.find(a=>a.kind==='ibs');
   const floor = st.net + (ibsA?ibsA.total:0);
-  $('#heroLabel').textContent=(S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+' · whole floor · '+(S.book==='paper'?'paper':'backtest');
+  $('#heroLabel').textContent=(S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+' · whole floor · '+(S.book==='paper'?'paper':'SIMULATED replay');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
-  $('#heroNote').textContent=(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
+  $('#heroNote').textContent=S.book==='replay'?'IBS replay, simulated on past prices.':(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
   $('#tiles').innerHTML=[
     [st.n,'trades'],[pct(st.wr),'win rate'],[`${st.w}/${st.l}`,'wins/losses'],
@@ -385,6 +395,7 @@ function render(){
   const R=D.report;
   if(S.book==='backtest' && R) tr+=`<p>Search: <b>${R.trials_total.toLocaleString()}</b> combinations on ${esc(R.history)}, holdout from ${esc(R.holdout_from)}. <b>${R.passed}</b> passed every check.</p>`;
   if(S.book==='backtest') tr+=`<p class="note">Backtest option prices are modelled (flat volatility, spread, fees). Real fills differ.</p>`;
+  if(S.book==='replay') tr=rpTruth();
   tr+=`<p class="note">The agents are a picture of what the bots are doing. They don't make decisions; the rules do.</p>`;
   $('#truth').innerHTML=tr;
   HQ.floor=floor;
@@ -470,8 +481,8 @@ function selectAgent(id, from3d){
 // ---------- logbook: options trades and IBS decisions, each with its "why"
 function ibsLogRows(){
   if(!S.ibs) return [];
-  return S.ibs.filter(r=>inRange(r.day) && r.orders.length).map((r,i)=>{
-    const k=S.ibs.indexOf(r), prev=S.ibs[k-1];
+  return S.ibs.map((r,k)=>[r,k]).filter(([r])=>inRange(r.day) && r.orders.length).map(([r,k])=>{
+    const prev=S.ibs[k-1];
     const why=r.orders.map(o=>{const s=o.split(' ').pop(), v=r.ibs&&r.ibs[s]; return v!=null?`${s} IBS ${(+v).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':'> 0.80'}`:s}).join(' · ');
     return {ibs:true, k, day:r.day, t:r.day+'T15:50:00', orders:r.orders, why, pnl: prev? r.equity-prev.equity : 0};
   });
@@ -619,6 +630,41 @@ document.addEventListener('click',e=>{
   else if(t.id==='liteBtn'){HQ.lite=!HQ.lite;localStorage.setItem('hq-lite',HQ.lite?'1':'0');document.body.classList.toggle('lite',HQ.lite);render();window.dispatchEvent(new CustomEvent('hq:lite'))}
   else if(t.id==='hudBtn') document.body.classList.toggle('hidehud');
 });
+// ---------- replay: the real IBS rules on past prices, day by day (SIMULATED, not the paper account)
+const RP={rows:[],sum:null,closed:{},i:0,timer:null};
+async function rpLoad(){
+  rpPlay(false); $('#rpGo').textContent='… loading';
+  try{ const j=await getJSON(`api/replay?start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}`);
+    RP.rows=j.rows; RP.sum=j.summary; RP.i=1; RP.closed={}; j.trades.forEach(t=>(RP.closed[t.exit]=RP.closed[t.exit]||[]).push(t));
+    $('#rpFrom').min=j.range[0]; $('#rpFrom').max=$('#rpTo').max=j.range[1]; if(!$('#rpTo').value) $('#rpTo').value=j.range[1];
+    rpShow(); rpPlay(true);
+  }catch(e){ $('#rpGo').textContent='▶ Play'; react('__ibs','loss','Replay failed: pick two dates between 2000 and now'); }
+}
+function rpShow(){
+  S.ibs=RP.rows.slice(0,RP.i); const z=S.ibs[S.ibs.length-1]; S.day=z.day; S.month=z.day.slice(0,7); S.data.days=[z.day]; render();
+}
+function rpTick(){
+  const from=RP.i; RP.i=Math.min(RP.rows.length, RP.i+Math.max(1,Math.round(+$('#rpSpeed').value/5)));
+  for(let j=RP.i-1;j>=from;j--){ const c=RP.closed[RP.rows[j].day]; if(c){ const r=c.reduce((a,t)=>a+t.ret,0);
+    react('__ibs', r>0?'win':'loss', `${RP.rows[j].day} · sold ${c.map(t=>`${t.ticker} ${(t.ret*100).toFixed(1)}%`).join(', ')}`); break; } }
+  rpShow(); if(RP.i>=RP.rows.length) rpPlay(false);
+}
+function rpPlay(on){
+  clearInterval(RP.timer); RP.timer=on?setInterval(rpTick,200):null;
+  $('#rpGo').textContent = on?'❚❚ Pause' : RP.rows.length && RP.i<RP.rows.length ? '▶ Resume' : '▶ Play';
+}
+function rpTruth(){
+  const s=RP.sum, P=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
+  let h=`<div class="k" style="color:var(--warn)">Simulated replay</div><p>Not the paper account. The real IBS 5-ETF rules on past daily prices: each decision uses only prices up to that day's close, 3 bps cost per buy and sell, T-bill interest on idle cash, $100,000 start.</p>`;
+  if(!s) return h+`<p>Pick a start and end date, then press Play.</p>`;
+  if(RP.i<RP.rows.length) return h+`<p class="num">Day ${RP.i.toLocaleString()} of ${RP.rows.length.toLocaleString()}</p>`;
+  return h+`<div class="setup">${[['Return',P(s.ret)+' (SPY '+P(s.spy_ret)+')'],['Per year',P(s.cagr)+' (SPY '+P(s.spy_cagr)+')'],['Worst drop',P(-s.dd)+' (SPY '+P(-s.spy_dd)+')'],
+    ['Trades',s.trades.toLocaleString()+' · '+Math.round(s.win_rate*100)+'% wins'],['Avg win / loss',P(s.avg_win)+' / '+P(s.avg_loss)],['In the market',Math.round(s.in_market*100)+'% of days']]
+    .map(([k,v])=>`<div><span>▸ ${k}</span><span class="num">${v}</span></div>`).join('')}</div>
+    <p class="note">The rule was found on this same history, so the past looks better than the future will. No taxes.</p>`;
+}
+$('#rpGo').onclick=()=>RP.timer?rpPlay(false):(RP.rows.length&&RP.i<RP.rows.length?rpPlay(true):rpLoad());
+['rpFrom','rpTo'].forEach(id=>$('#'+id).onchange=()=>{rpPlay(false);RP.rows=[];RP.sum=null;$('#rpGo').textContent='▶ Play'});
 document.addEventListener('toggle',e=>{if(e.target.id==='ctlBox')S.ctlOpen=e.target.open},true);
 document.addEventListener('change',e=>{const k=e.target.dataset.num;if(!k)return;let v=+e.target.value;if(e.target.dataset.unit==='%')v=v/100;setBot({[k]:v})});
 document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return;

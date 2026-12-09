@@ -67,6 +67,12 @@ def make_handler(books: dict[str, Path]):
             if u.path == "/api/ibs":
                 f = books["paper"].parent / "ibs.json"
                 return self._json(json.loads(f.read_text()) if f.exists() else [])
+            if u.path == "/api/replay":  # IBS 5-ETF replay over history (simulated, not the paper account)
+                from . import replay
+                try:
+                    return self._json(replay.run(q.get("start", "2020-01-01"), q.get("end", "2030-01-01")))
+                except (ValueError, FileNotFoundError) as e:
+                    return self._json({"error": str(e)}, 400)
             if u.path == "/api/bars":
                 return self._json(s.bars(q.get("day", "")))
             if u.path in ("/", "/hq", "/index.html"):

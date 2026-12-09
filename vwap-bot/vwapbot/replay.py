@@ -1,0 +1,91 @@
+"""IBS 5-ETF replay: the live IBS rule run day by day over history, for the dashboard.
+
+Same maths as the research (research-lab/strategy-search/ibs_plus.py, variant
+"IBS | US index ETFs (5) | slots 3 | T-bills | 1.0x"): IBS at the close decides what is
+held over the next day, each held ETF gets 1/max(held, 3), idle money earns the T-bill
+rate (^IRX), 3 bps per side on every change. A decision only uses that day's bar and
+earlier ones, so nothing looks ahead.
+
+Data: data/ibs_replay.csv.gz (time,ticker,open,high,low,close,irx), not in git.
+"""
+from __future__ import annotations
+
+import math
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
+LO, HI, SLOTS, COST_BPS = 0.10, 0.80, 3, 3
+DATA = Path(__file__).resolve().parent.parent / "data" / "ibs_replay.csv.gz"
+
+
+@lru_cache(maxsize=1)
+def _load(path: str = str(DATA)):
+    m = pd.read_csv(path, parse_dates=["time"])
+    d = {t: g.set_index("time").sort_index() for t, g in m.groupby("ticker")}
+    idx = d["SPY"].loc["2000-01-01":].index
+    px = pd.DataFrame({t: d[t].close for t in ETFS}).reindex(idx)
+    rng = pd.DataFrame({t: d[t].high - d[t].low for t in ETFS}).reindex(idx)
+    val = (px - pd.DataFrame({t: d[t].low for t in ETFS}).reindex(idx)) / rng.where(rng > 0)
+    sig = pd.DataFrame(np.nan, index=idx, columns=ETFS)  # 1 = hold after this close
+    sig[val > HI] = 0
+    sig[val < LO] = 1
+    sig = sig.ffill().fillna(0)
+    rf = (d["SPY"].irx.reindex(idx).ffill().fillna(0) / 100 / 252)
+    return px, val, sig, rf
+
+
+def run(start: str, end: str, equity0: float = 100_000.0, path: str = str(DATA)) -> dict:
+    px, val, sig, rf = _load(path)
+    sl = slice(pd.Timestamp(start), pd.Timestamp(end))
+    px, val, sig, rf = px.loc[sl], val.loc[sl], sig.loc[sl], rf.loc[sl]
+    if len(px) < 2:
+        raise ValueError("pick at least two trading days between 2000-01-03 and " + str(_load(path)[0].index[-1].date()))
+    w = sig.div(np.maximum(sig.sum(axis=1), SLOTS), axis=0)
+    held = w.shift().fillna(0)                        # weights held over each day
+    r = px.pct_change(fill_method=None).fillna(0)
+    turn = w.diff().abs().sum(axis=1).fillna(w.abs().sum(axis=1))  # traded at each close
+    daily = (held * r).sum(axis=1) + (1 - held.sum(axis=1)).clip(lower=0) * rf - turn * COST_BPS / 1e4
+    eq = equity0 * (1 + daily).cumprod()
+    rows, trades, open_ = [], [], {}
+    prev = []
+    for i, day in enumerate(px.index):
+        now = [t for t in ETFS if sig.at[day, t] > 0]
+        orders = [f"SELL {t}" for t in prev if t not in now] + [f"BUY {t}" for t in now if t not in prev]
+        for t in now:
+            if t not in prev:
+                open_[t] = (day, px.at[day, t])
+        for t in prev:
+            if t not in now:
+                d0, p0 = open_.pop(t)
+                trades.append({"ticker": t, "entry": str(d0.date()), "exit": str(day.date()),
+                               "ret": round(px.at[day, t] / p0 - 1 - 2 * COST_BPS / 1e4, 5), "days": (day - d0).days})
+        rows.append({"day": str(day.date()), "equity": round(float(eq.iloc[i]), 2), "spy": round(float(px.at[day, "SPY"]), 2),
+                     "ibs": {t: (None if pd.isna(val.at[day, t]) else round(float(val.at[day, t]), 3)) for t in ETFS},
+                     "held": now, "orders": orders})
+        prev = now
+    spy = px.SPY / px.SPY.iloc[0]
+    yrs = max((px.index[-1] - px.index[0]).days / 365.25, 1e-9)
+    tr = pd.DataFrame(trades)
+    summary = {
+        "start": rows[0]["day"], "end": rows[-1]["day"], "days": len(rows),
+        "ret": float(eq.iloc[-1] / equity0 - 1), "cagr": float((eq.iloc[-1] / equity0) ** (1 / yrs) - 1),
+        "dd": float(-(eq / eq.cummax() - 1).min()),
+        "spy_ret": float(spy.iloc[-1] - 1), "spy_cagr": float(spy.iloc[-1] ** (1 / yrs) - 1),
+        "spy_dd": float(-(spy / spy.cummax() - 1).min()),
+        "trades": len(tr), "win_rate": float((tr.ret > 0).mean()) if len(tr) else 0.0,
+        "avg_win": float(tr.ret[tr.ret > 0].mean()) if (len(tr) and (tr.ret > 0).any()) else 0.0,
+        "avg_loss": float(tr.ret[tr.ret <= 0].mean()) if (len(tr) and (tr.ret <= 0).any()) else 0.0,
+        "in_market": float((held.sum(axis=1) > 0).mean()), "cost_bps": COST_BPS,
+    }
+    return {"rows": rows, "trades": trades, "summary": summary,
+            "range": [str(_load(path)[0].index[0].date()), str(_load(path)[0].index[-1].date())]}
+
+
+if __name__ == "__main__":  # self-check: full range matches the research number (12.5%/yr, DD 22%)
+    s = run("2000-01-01", "2030-01-01")["summary"]
+    print({k: round(v, 4) if isinstance(v, float) else v for k, v in s.items()})
+    assert abs(s["cagr"] - 0.1253) < 0.003 and abs(s["dd"] - 0.2208) < 0.005, s
