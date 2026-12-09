@@ -71,10 +71,15 @@ def cfds(ib) -> dict:
 
 
 def eurusd(ib) -> float:
-    """USD per EUR from the account's own exchange rate (paper has no forex data permission)."""
-    v = [x for x in ib.accountValues() if x.tag == "ExchangeRate" and x.currency in ("USD", "EUR")]
-    r = {x.currency: float(x.value) for x in v}
-    return r.get("EUR", 1.0) / r["USD"]  # base EUR: EUR=1, USD=EUR per USD
+    """USD per EUR: the account's own rate once it holds USD, else the ECB reference rate
+    (paper has no forex data permission)."""
+    r = {x.currency: float(x.value) for x in ib.accountValues() if x.tag.endswith("ExchangeRate")}
+    if r.get("USD"):
+        return 1 / r["USD"]  # base EUR: USD value = EUR per USD
+    import re
+    import urllib.request
+    xml = urllib.request.urlopen("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", timeout=20).read().decode()
+    return float(re.search(r"currency='USD' rate='([0-9.]+)'", xml).group(1))
 
 
 def step(api: Alpaca, log: Path, book_f: Path) -> dict:
