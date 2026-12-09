@@ -299,6 +299,11 @@ async function load(){
   try{ S.bars = S.demo ? Demo.bars(S.day) : await getJSON(`api/bars?book=${S.book}&day=${S.day}`); }catch(e){ S.bars=[]; }
   render();
 }
+function rangeLabel(){  // replay: the chosen dates; live: the range buttons
+  const R=S.ibs||[];
+  if(S.book==='replay') return R.length?`Simulated · ${R[0].day} → ${R[R.length-1].day}`:'Simulated replay';
+  return (S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+' · 50/50';
+}
 function allDays(){ const d = new Set([...(S.data.days||[]), ...S.data.trades.map(t=>t.day)]); return [...d].sort(); }
 function inRange(day){
   if(S.range==='All') return true;
@@ -384,7 +389,7 @@ function render(){
   const ibsA = HQ.agents.find(a=>a.kind==='ibs');
   const RZ = S.ibs && S.ibs.length && S.ibs[S.ibs.length-1].mix!=null ? S.ibs[S.ibs.length-1] : null;
   const floor = RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
-  $('#heroLabel').textContent=(S.range==='Day'?$('#dayLabel').textContent:S.range==='All'?'All time':'This '+S.range.toLowerCase())+(S.book==='paper'?' · 50% bot + 50% hold · IBKR paper':' · SIMULATED · 50% bot + 50% hold')+(RZ?` · €${RZ.start.toLocaleString()} start`:'');
+  $('#heroLabel').textContent=rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} start`:'');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
   $('#heroNote').textContent=RZ?`Bot half ${money(RZ.mix_b-RZ.b_in)}, hold half ${money(RZ.mix_h-RZ.h_in)}. Back to half-half every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':(ts.length?`Options: ${st.n} trades, ${money(st.net)}.`:'Options: no trades in this range.')+(ibsA?` IBS: ${money(ibsA.total)}.`:'');
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
@@ -778,7 +783,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const INK='#111111', RED='#ff2d1a', PAPER='#f4f2ed', GREY='#6d6a64', LIGHT='#bdb9b0';
 const SANS='Archivo,system-ui,sans-serif', MONO='"Space Mono",ui-monospace,monospace';
-const money = v => (v<0?'-':'+') + '$' + Math.abs(Math.round(v)).toLocaleString();
+const money = v => (v<0?'-':'+') + '€' + Math.abs(Math.round(v)).toLocaleString();
 const pnlCol = v => v<0?RED:INK;
 
 const scene = new THREE.Scene();
@@ -894,8 +899,11 @@ class Agent {
   update(d){ this.d=d; this.mode=d.mode; this.drawScreen(); this.drawLetter(); this.drawPlacard(); this.drawGlass(); }
   drawLetter(){
     const {x,c,tex}=this.letter.userData.t, d=this.d; x.clearRect(0,0,c.width,c.height);
-    x.fillStyle=INK; x.textBaseline='alphabetic'; x.font=`800 150px ${SANS}`; x.letterSpacing='-6px';
-    x.fillText(d.name.replace(/^#\d+\s*/,'').toUpperCase(), 0, 160); x.letterSpacing='0px';
+    x.font=`700 64px ${MONO}`; const pw=x.measureText(money(d.dayPnl)).width;  // keep the title clear of the number
+    const t=d.name.replace(/^#\d+\s*/,'').toUpperCase(); x.font=`800 150px ${SANS}`; x.letterSpacing='-6px';
+    const fs=Math.max(40, Math.min(150, Math.floor(150*(c.width-pw-40)/x.measureText(t).width)));
+    x.fillStyle=INK; x.textBaseline='alphabetic'; x.font=`800 ${fs}px ${SANS}`; x.letterSpacing=fs<150?'-2px':'-6px';
+    x.fillText(t, 0, 160); x.letterSpacing='0px';
     x.font=`400 34px ${MONO}`; x.fillStyle=GREY; x.fillText(`NO. ${String(this.n).padStart(2,'0')}`, 6, 212);
     x.textAlign='right'; x.font=`700 64px ${MONO}`; x.fillStyle=pnlCol(d.dayPnl); x.fillText(money(d.dayPnl), c.width-6, 160); x.textAlign='left';
     tex.needsUpdate=true;
@@ -1005,7 +1013,7 @@ const cube=mesh(new THREE.BoxGeometry(.62,.62,.62), BODY, coreG, [0,1.55,0]); cu
 const floorLetter=board(2.9,1.29,900,400,{transparent:true}); floorLetter.position.set(0,7.25,WALLZ+.01); scene.add(floorLetter);
 function drawFloor(v){
   const {x,c,tex}=floorLetter.userData.t; x.clearRect(0,0,c.width,c.height); x.textAlign='center';
-  x.font=`400 36px ${MONO}`; x.fillStyle=GREY; x.fillText('WHOLE FLOOR · '+HQ.S.range.toUpperCase(), c.width/2, 60);
+  x.font=`400 36px ${MONO}`; x.fillStyle=GREY; x.fillText(rangeLabel().toUpperCase(), c.width/2, 60);
   x.font=`800 170px ${SANS}`; x.letterSpacing='-6px'; x.fillStyle=pnlCol(v); x.fillText(money(v), c.width/2, 250); x.letterSpacing='0px';
   tex.needsUpdate=true;
 }
