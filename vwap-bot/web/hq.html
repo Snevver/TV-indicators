@@ -220,6 +220,8 @@ body[data-style=brutal] .demo{background:#ff2d1a;color:#fff;border-radius:0}
     <b style="padding:0 6px;color:var(--warn)">SIMULATED</b>
     <input type="date" id="rpFrom" value="2020-01-02" min="2000-01-03" aria-label="Replay start">
     <span>→</span><input type="date" id="rpTo" aria-label="Replay end">
+    <label title="Starting amount, split 50/50 between Tom and Eddie">€<input type="number" id="rpEur" value="6000" min="100" step="500" style="width:72px" aria-label="Starting amount in euros"></label>
+    <label title="Added every month, split 50/50">+€<input type="number" id="rpMonth" value="100" min="0" step="50" style="width:56px" aria-label="Monthly contribution in euros">/mo</label>
     <select id="rpSpeed" aria-label="Replay speed"><option value="5">1 week/s</option><option value="21" selected>1 month/s</option><option value="63">1 quarter/s</option><option value="252">1 year/s</option></select>
     <button id="rpGo">▶ Play</button>
   </div>
@@ -690,7 +692,7 @@ document.addEventListener('click',e=>{
 const RP={rows:[],sum:null,trades:[],closed:{},i:0,timer:null};
 async function rpLoad(){
   rpPlay(false); $('#rpGo').textContent='… loading';
-  try{ const j=await getJSON(`api/replay?start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}`);
+  try{ const j=await getJSON(`api/replay?start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}&eur=${+$('#rpEur').value||6000}&month=${+$('#rpMonth').value||0}`);
     RP.rows=j.rows; RP.sum=j.summary; RP.trades=j.trades; RP.i=1; RP.closed={}; j.trades.forEach(t=>(RP.closed[t.exit]=RP.closed[t.exit]||[]).push(t));
     $('#rpFrom').min=j.range[0]; $('#rpFrom').max=$('#rpTo').max=j.range[1]; if(!$('#rpTo').value) $('#rpTo').value=j.range[1];
     rpShow(); rpPlay(true);
@@ -711,20 +713,20 @@ function rpPlay(on){
 }
 function rpTruth(){
   const s=RP.sum, P=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%', E=v=>'€'+Math.round(v).toLocaleString();
-  let h=`<div class="k" style="color:var(--warn)">Simulated replay · your plan</div><p>Not the paper account. €3,000 for Tuesday Tom (IBS on 5 US ETFs + DAX Tuesday) and €3,000 for Steady Eddie (S&P 500 with dividends, in euros, whole SXR8 shares), then €50 + €50 every month, back to 50/50 every January. Decisions use only prices up to that day's close. Real costs for this account size: $1 per US order + spread + financing, €3 per DAX order, €3 per SXR8 purchase; no interest on idle cash. The comparison lines get the same deposits.</p>`;
+  let h=`<div class="k" style="color:var(--warn)">Simulated replay · your plan</div><p>Not the paper account. ${E((+$('#rpEur').value||6000)/2)} for Tuesday Tom (IBS on 5 US ETFs + DAX Tuesday) and ${E((+$('#rpEur').value||6000)/2)} for Steady Eddie (S&P 500 with dividends, in euros, whole SXR8 shares), then ${E((+$('#rpMonth').value||0)/2)} + ${E((+$('#rpMonth').value||0)/2)} every month, back to 50/50 every January. Decisions use only prices up to that day's close. Real costs for this account size: $1 per US order + spread + financing, €3 per DAX order, €3 per SXR8 purchase; no interest on idle cash. The comparison lines get the same deposits.</p>`;
   if(!s) return h+`<p>Pick a start and end date, then press Play.</p>`;
   if(RP.i<RP.rows.length) return h+`<p class="num">Day ${RP.i.toLocaleString()} of ${RP.rows.length.toLocaleString()}</p>`;
   const row=(k,f)=>`<tr><td>${k}</td>${['mix_','','hold_'].map(p=>`<td class="num" style="text-align:right">${f(p)}</td>`).join('')}</tr>`;
   const yr=s.years.map(y=>`<tr><td>${y.year}</td>${['mix','bot','hold'].map(k=>`<td class="num ${y[k]<0?'neg':''}" style="text-align:right">${y[k]<0?'▼ ':''}${P(y[k])}</td>`).join('')}</tr>`).join('');
   return h+`<table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">50/50 ★</th><th style="text-align:right">100% Tom</th><th style="text-align:right">100% Eddie</th></tr>
     ${row('Put in',p=>E(s.put_in))}${row('Worth now',p=>E(s[p+'final']))}${row('Profit',p=>E(s[p+'final']-s.put_in))}${row('Per year*',p=>P(s[p+'cagr']))}${row('Worst drop',p=>P(-s[p+'dd']))}</table>
-    <p class="note">* yearly return on the money while it was in, deposits left out (money-weighted).</p>
+    <p class="note">* yearly return, deposits left out (time-weighted). Fees are fixed per order, so a small amount loses more to them.</p>
     <details><summary>Per year (▼ = losing year)</summary><table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">50/50</th><th style="text-align:right">Tom</th><th style="text-align:right">Eddie</th></tr>${yr}</table></details>
     <p class="note">Tom: ${s.trades.toLocaleString()} trades, ${Math.round(s.win_rate*100)}% wins, in the market ${Math.round(s.in_market*100)}% of days.</p>
     <p class="note">The rules were found on this same history, so the past looks better than the future will. No taxes.</p>`;
 }
 $('#rpGo').onclick=()=>RP.timer?rpPlay(false):(RP.rows.length&&RP.i<RP.rows.length?rpPlay(true):rpLoad());
-['rpFrom','rpTo'].forEach(id=>$('#'+id).onchange=()=>{rpPlay(false);RP.rows=[];RP.sum=null;$('#rpGo').textContent='▶ Play'});
+['rpFrom','rpTo','rpEur','rpMonth'].forEach(id=>$('#'+id).onchange=()=>{rpPlay(false);RP.rows=[];RP.sum=null;$('#rpGo').textContent='▶ Play'});
 document.addEventListener('toggle',e=>{if(e.target.id==='ctlBox')S.ctlOpen=e.target.open},true);
 document.addEventListener('change',e=>{const k=e.target.dataset.num;if(!k)return;let v=+e.target.value;if(e.target.dataset.unit==='%')v=v/100;setBot({[k]:v})});
 document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return;

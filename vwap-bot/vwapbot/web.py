@@ -80,7 +80,7 @@ def make_handler(books: dict[str, Path]):
             if u.path == "/api/replay":  # IBS 5-ETF replay over history (simulated, not the paper account)
                 from . import replay
                 try:
-                    return self._json(replay.run(q.get("start", "2020-01-01"), q.get("end", "2030-01-01")))
+                    return self._json(replay.run(q.get("start", "2020-01-01"), q.get("end", "2030-01-01"), start_eur=min(max(float(q.get("eur", 6000)), 100), 1e7), monthly=min(max(float(q.get("month", 100)), 0), 1e6)))
                 except (ValueError, FileNotFoundError) as e:
                     return self._json({"error": str(e)}, 400)
             if u.path == "/api/bars":

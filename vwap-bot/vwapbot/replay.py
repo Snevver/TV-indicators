@@ -80,7 +80,8 @@ def xirr(flows: list[tuple[pd.Timestamp, float]]) -> float:
     return (lo + hi) / 2
 
 
-def run(start: str, end: str, path: str = str(DATA)) -> dict:
+def run(start: str, end: str, path: str = str(DATA), start_eur: float = 2 * START, monthly: float = 2 * TOPUP) -> dict:
+    """start_eur / monthly: totals, split 50/50 between Tom and Eddie (fees stay fixed per order)."""
     px, val, sig, rf, fx, hold, tt = _load(path)
     full = px.index
     sl = slice(pd.Timestamp(start), pd.Timestamp(end))
@@ -128,9 +129,9 @@ def run(start: str, end: str, path: str = str(DATA)) -> dict:
             out.append((B, cash + q * p, b_in, h_in, dep))
         return pd.DataFrame(out, index=days, columns=["b", "h", "b_in", "h_in", "dep"])
 
-    mix = sim(START, START, TOPUP, TOPUP, True)
-    tom = sim(2 * START, 0, 2 * TOPUP, 0, False)
-    eddie = sim(0, 2 * START, 0, 2 * TOPUP, False)
+    mix = sim(start_eur / 2, start_eur / 2, monthly / 2, monthly / 2, True)
+    tom = sim(start_eur, 0, monthly, 0, False)
+    eddie = sim(0, start_eur, 0, monthly, False)
     V = {"mix": mix.b + mix.h, "bot": tom.b, "hold": eddie.h}
     dep = mix.dep
 
@@ -155,7 +156,7 @@ def run(start: str, end: str, path: str = str(DATA)) -> dict:
         if day in buys:
             orders.append("BUY DAX"); dax = True
         if new_month[i]:
-            orders.append("TOP-UP €50 + €50")
+            orders.append(f"TOP-UP €{monthly / 2:,.0f} + €{monthly / 2:,.0f}")
         rows.append({"day": str(day.date()), "equity": round(float(V["bot"].iloc[i]), 2), "spy": round(float(px.at[day, "SPY"]), 2),
                      "hold": round(float(V["hold"].iloc[i]), 2), "mix": round(float(V["mix"].iloc[i]), 2),
                      "mix_b": round(float(mix.b.iloc[i]), 2), "mix_h": round(float(mix.h.iloc[i]), 2), "start": float(dep.iloc[i]),
