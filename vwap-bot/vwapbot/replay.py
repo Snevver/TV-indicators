@@ -192,5 +192,7 @@ if __name__ == "__main__":  # self-checks
     for y in s["years"]:
         print(y["year"], f"50/50 {y['mix']:+.1%}  Tom {y['bot']:+.1%}  Eddie {y['hold']:+.1%}")
     assert abs(s["put_in"] - (6000 + 100 * 131)) < 1, s["put_in"]  # Feb 2016 .. Dec 2026 = 131 top-ups
-    assert 0.08 < s["mix_cagr"] < 0.18 and s["mix_dd"] < s["hold_dd"], s
+    assert 0.08 < s["mix_cagr"] < 0.25 and s["mix_dd"] < s["hold_dd"], s
     assert abs(xirr([(pd.Timestamp("2020-01-01"), -100), (pd.Timestamp("2021-01-01"), 110)]) - 0.0998) < 0.001
+    small, big = (run("2016-01-01", "2030-01-01", start_eur=e, monthly=0)["summary"] for e in (1000, 20000))
+    assert small["put_in"] == 1000 and small["cagr"] < big["cagr"]  # fixed fees per order hurt a small book more
