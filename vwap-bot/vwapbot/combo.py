@@ -4,8 +4,10 @@ Every January (first weekday, 17:25 Berlin) both halves go back to 50/50.
 
 Leg 1, IBS (decided 15:50 New York, every US trading day):
   IBS = (price - day low) / (day high - day low) per ETF (SPY, QQQ, IWM, DIA, MDY)
-  not held and IBS < 0.10 -> hold it; held and IBS > 0.50 -> drop it (the calmer exit)
-  each held ETF gets 1/max(held, 2) of the account, never more than the account in total.
+  buy: not held, IBS < 0.10 and the 20-day average (high - low) / close >= 1%
+  sell: IBS > 0.50 or the 5th trading day held, whichever comes first
+  2 fixed slots: each buy gets half the book, held positions are never resized; both slots full -> skip;
+  several signals on one day -> lowest IBS first. (Research 2026-12-10, tom_new_robust.py.)
 Leg 2, Turnaround Tuesday DAX (decided 17:25 Berlin, just before the Xetra close):
   Monday: DAX below its 40-day average -> buy the account's worth of EXS1 (iShares Core DAX) CFD
   Wednesday (or the first day after, if missed): sell it. No stop.
@@ -43,7 +45,7 @@ from .paper import Alpaca
 from .notify import BLUE, GREEN, GREY, RED, post
 
 ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
-LO, HI, SLOTS = 0.10, 0.50, 2
+LO, HI, SLOTS, RMIN, MAXDAYS = 0.10, 0.50, 2, 0.01, 5
 START_EUR = 3000.0  # per half; total €6,000
 TOPUP = 50.0        # per half, each month (virtual: paper IBKR takes no deposits)
 FIN_USD, FIN_EUR = 0.05, 0.045  # ponytail: fixed estimates (benchmark + 1.5%); the real rates drift
@@ -52,15 +54,25 @@ BER = "Europe/Berlin"
 PAPER_PORTS = (4002, 7497)
 
 
-def hold(v: float, holding: bool) -> bool:
-    return v < LO if not holding else v <= HI
+def decide(age: dict[str, int], val: dict, rng: dict) -> tuple[list[str], list[str]]:
+    """age: held ETF -> trading days held (already counting today). Returns (sells, buys), buys lowest IBS first.
+    An ETF sold today is not bought back the same day; no data (None) never forces a sell or a buy."""
+    sells = [s for s, a in age.items() if val.get(s) is not None and (val[s] > HI or a >= MAXDAYS)]
+    free = SLOTS - (len(age) - len(sells))
+    cand = sorted((s for s in ETFS if s not in age and val.get(s) is not None and val[s] < LO and (rng.get(s) or 0) >= RMIN), key=lambda s: val[s])
+    return sells, cand[:max(free, 0)]
 
 
-def ibs_targets(held: list[str], equity_usd: float, px: dict[str, float]) -> dict[str, int]:
-    w = 1 / max(len(held), SLOTS)
-    t = {s: math.floor(equity_usd * w / px[s]) if s in held else 0 for s in ETFS}
-    assert sum(t[s] * px[s] for s in ETFS) <= equity_usd, "hard cap: IBS targets exceed the book"
-    return t
+def range20(api: Alpaca, sym: str, today_hlc: tuple[float, float, float]) -> float | None:
+    """20-day average of (high - low) / close: the last 19 full days (Alpaca daily SIP bars) plus today so far."""
+    js = api._req("GET", "https://data.alpaca.markets", f"/v2/stocks/{sym}/bars",
+                  {"timeframe": "1Day", "start": (pd.Timestamp.now(tz=NY) - pd.Timedelta(days=45)).date().isoformat(),
+                   "end": (pd.Timestamp.now(tz=NY) - pd.Timedelta(minutes=16)).isoformat(), "feed": "sip", "adjustment": "all", "limit": 100})
+    past = [b for b in js.get("bars") or [] if pd.Timestamp(b["t"]).tz_convert(NY).date() < pd.Timestamp.now(tz=NY).date()][-19:]
+    if len(past) < 19:
+        return None
+    h, l, c = today_hlc
+    return sum((b["h"] - b["l"]) / b["c"] for b in past) / 20 + (h - l) / c / 20
 
 
 def day_bars(api: Alpaca, sym: str, today) -> pd.DataFrame:
@@ -272,7 +284,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
     try:
         con = contracts(ib)
         pos = {s: pos_of(ib, acct, con[s]) for s in con}
-        px, val, held = {}, {}, []
+        px, val, held, rng = {}, {}, [], {}
         for s in ETFS:
             d = day_bars(api, s, today)
             if d.empty:  # no data today: keep what we have, never a forced sell
@@ -283,8 +295,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
                 continue
             px[s] = float(d.close.iloc[-1])
             val[s] = round(ibs(float(d.high.max()), float(d.low.min()), px[s]), 3)
-            if hold(val[s], pos[s] > 0):
-                held.append(s)
+            rng[s] = range20(api, s, (float(d.high.max()), float(d.low.min()), px[s]))
         for s in ETFS:  # sizing needs a price for every held ETF
             if s not in px and pos[s]:
                 px[s] = float(api.bars_today(s, days_back=7).close.iloc[-1])
@@ -300,9 +311,20 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
         value = lambda: bk["cash"] + sum(pos[s] * px[s] for s in ETFS) / fx + pos["DAX"] * dax_px
         orders = bk["log"]; bk["log"] = []  # DAX orders since the last row
         pre = list(orders)
-        if sorted(s for s in ETFS if pos[s] > 0) != sorted(held):
-            want = ibs_targets(held, value() * fx, px)
-            for s, d in sorted(((s, want[s] - pos[s]) for s in ETFS), key=lambda kv: kv[1]):  # sells first
+        age = bk.setdefault("age", {})
+        for s in list(age):
+            if pos[s] <= 0: age.pop(s)
+        if bk.get("age_day") != str(today):  # a retry on the same day never counts twice
+            for s in ETFS:
+                if pos[s] > 0: age[s] = age.get(s, 0) + 1  # trading days held, counting today
+            bk["age_day"] = str(today)
+        sells, buys = decide(age, val, rng)
+        plan = [(s, -pos[s]) for s in sells]
+        for s in buys:  # half the book each, capped by what the book has left beside the held ETFs
+            room = value() * fx - sum(pos[t] * px[t] for t in ETFS if t not in sells)
+            plan.append((s, math.floor(min(value() * fx / SLOTS, max(room, 0)) / px[s])))
+        if plan:
+            for s, d in plan:  # sells first
                 if d:
                     q, p, fee = trade(ib, con[s], d, f"ibs:{today}")
                     bk["cash"] -= (q * p + fee) / fx; bk["fees"] += fee / fx
@@ -311,16 +333,16 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
                         orders.append(f"{'SELL' if q < 0 else 'BUY'} {abs(q)} {s}")
                         ent = bk.setdefault("entry", {})
                         if q > 0 and pos[s] == q:
-                            ent[s] = p
+                            ent[s] = p; age[s] = 0
                             post(f"Tuesday Tom bought {q} {s} (${q * p:,.0f})", f"IBS {val[s]:.2f}: {s} closed in the bottom 10% of its day range.",
                                  GREY, [("Price", f"${p:,.2f}"), ("Fee", f"${fee:,.2f}")])
                         elif q < 0 and pos[s] == 0:
                             pnl = (p - ent.pop(s, p)) * -q / fx - fee / fx
-                            post(f"Tuesday Tom sold {-q} {s}: {'+' if pnl >= 0 else '-'}€{abs(pnl):,.2f}", f"IBS {val[s]:.2f}: closed in the top half of its day range.",
+                            post(f"Tuesday Tom sold {-q} {s}: {'+' if pnl >= 0 else '-'}€{abs(pnl):,.2f}", f"IBS {val[s]:.2f}: closed in the top half of its day range." if val[s] > HI else f"Held {age.get(s, MAXDAYS)} days: time exit.",
                                  GREEN if pnl >= 0 else RED, [("Price", f"${p:,.2f}"), ("Fee", f"${fee:,.2f}")])
-                        else:
-                            post(f"Tuesday Tom resized {s} by {q:+d}", "Making room so each held ETF has an equal share.", GREY)
+                        if pos[s] == 0: age.pop(s, None)
                     book_f.write_text(json.dumps(bk, indent=1))  # after every fill, so a crash keeps the cash right
+        held = [s for s in ETFS if pos[s] > 0]
         bk["equity"] = round(value(), 2)
         book_f.write_text(json.dumps(bk, indent=1))
     finally:
@@ -328,7 +350,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
     if orders == pre:  # nothing traded at 21:50 (earlier SXR8/DAX fills already got their own post)
         post(f"{today}: no trades today", f"IBS: " + ", ".join(f"{s} {'?' if v is None else f'{v:.2f}'}" for s, v in val.items())
              + f". Holding: {', '.join(held + (['DAX'] if pos['DAX'] else [])) or 'cash'}. Total €{bk['equity'] + hold_v:,.0f} (put in €{bk.get('dep', 2 * START_EUR):,.0f}).", GREY)
-    row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "start": bk.get("dep", 2 * START_EUR),
+    row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "rng": {s: round(v, 4) for s, v in rng.items() if v is not None}, "start": bk.get("dep", 2 * START_EUR),
            "mix_b": bk["equity"], "mix_h": round(hold_v, 2), "mix": round(bk["equity"] + hold_v, 2), "b_in": round(bk["in"], 2), "h_in": round(hb["in"], 2),
            "hold_qty": hb["qty"], "hold_fees": round(hb["fees"], 2),
            "held": held + (["DAX"] if pos["DAX"] else []), "qty": {s: q for s, q in pos.items() if q},
@@ -369,10 +391,15 @@ def run_combo(log: Path, book_f: Path, poll: int = 20):
 
 
 if __name__ == "__main__":  # self-checks
-    assert ibs_targets(["SPY", "QQQ", "IWM"], 5800.0, {"SPY": 680, "QQQ": 610, "IWM": 250, "DIA": 480, "MDY": 600}) == \
-        {"SPY": 2, "QQQ": 3, "IWM": 7, "DIA": 0, "MDY": 0}
-    assert ibs_targets(["SPY"], 5800.0, {s: 680 for s in ETFS})["SPY"] == 4  # one held: half the book
-    assert hold(0.05, False) and not hold(0.2, False) and hold(0.5, True) and not hold(0.51, True)
+    R = {s: .02 for s in ETFS}
+    assert decide({}, {"SPY": .05, "QQQ": .02, "IWM": .08, "DIA": .5, "MDY": .3}, R) == ([], ["QQQ", "SPY"])  # lowest IBS first, 2 slots
+    assert decide({}, {"SPY": .05, "QQQ": .02, "IWM": .5, "DIA": .5, "MDY": .3}, {**R, "QQQ": .009}) == ([], ["SPY"])  # range filter
+    assert decide({"SPY": 2}, {"SPY": .4, "QQQ": .02, "IWM": .03, "DIA": .5, "MDY": .5}, R) == ([], ["QQQ"])  # one slot free, no resize
+    assert decide({"SPY": 5}, {"SPY": .4, "QQQ": .9, "IWM": .9, "DIA": .9, "MDY": .9}, R) == (["SPY"], [])  # 5th day held: out
+    assert decide({"SPY": 2, "QQQ": 1}, {"SPY": .51, "QQQ": .3, "IWM": .01, "DIA": .5, "MDY": .5}, R) == (["SPY"], ["IWM"])  # IBS exit frees a slot
+    assert decide({"SPY": 2, "QQQ": 1}, {"SPY": .4, "QQQ": .3, "IWM": .01, "DIA": .5, "MDY": .5}, R) == ([], [])  # both slots full: skip
+    assert decide({"SPY": 1}, {"SPY": None, "QQQ": None, "IWM": None, "DIA": None, "MDY": None}, R) == ([], [])  # no data: nothing
+    assert decide({"SPY": 6}, {"SPY": .05, "QQQ": .5, "IWM": .5, "DIA": .5, "MDY": .5}, R) == (["SPY"], [])  # no same-day buy-back
     assert tt_signal([100.0] * 39 + [99.0]) and not tt_signal([100.0] * 39 + [101.0]) and not tt_signal([90.0] * 10)
     class FakeApi:  # day_bars: SIP up to the cut, IEX after it, only today
         def bars_today(self, sym, days_back=4, feed="iex", end=None):

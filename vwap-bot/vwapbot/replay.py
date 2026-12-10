@@ -1,8 +1,8 @@
 """Replay of Sven's real plan, day by day over history, for the dashboard (SIMULATED).
 
 Tuesday Tom (bot half), the live rules in combo.py:
-  IBS on 5 US ETF CFDs: buy when IBS < 0.10, drop when IBS > 0.50, each held ETF 1/max(held, 2)
-  of Tom's money; Turnaround Tuesday DAX: Monday's close below its 40-day average -> Tom's whole
+  IBS on 5 US ETF CFDs: buy when IBS < 0.10 and the 20-day average (high - low) / close >= 1%,
+  sell when IBS > 0.50 or on the 5th day held; 2 fixed slots of half Tom's money, lowest IBS first; Turnaround Tuesday DAX: Monday's close below its 40-day average -> Tom's whole
   money in the DAX from Monday's close to Wednesday's close.
 Steady Eddie (hold half): the S&P 500 in euros with dividends (like SXR8), whole shares only,
   so new money waits in cash until a share fits.
@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
-LO, HI, SLOTS, SPREAD_BPS, FIN_SPREAD = 0.10, 0.50, 2, 1, 0.015
+LO, HI, SLOTS, SPREAD_BPS, FIN_SPREAD, RMIN, MAXDAYS = 0.10, 0.50, 2, 1, 0.015, 0.01, 5
 US_FEE_USD, DAX_FEE, DAX_SPREAD, TT_MA, TT_FIN, ETF_FEE = 1.0, 3.0, 2e-4, 40, 0.045, 3.0
 START, TOPUP = 3000.0, 50.0  # per half
 SXR8_NOW = 723.0             # today's SXR8 price, to scale the S&P index into share prices
@@ -41,10 +41,20 @@ def _load(path: str = str(DATA)):
     px = pd.DataFrame({t: d[t].close for t in ETFS}).reindex(idx)
     rng = pd.DataFrame({t: d[t].high - d[t].low for t in ETFS}).reindex(idx)
     val = (px - pd.DataFrame({t: d[t].low for t in ETFS}).reindex(idx)) / rng.where(rng > 0)
-    sig = pd.DataFrame(np.nan, index=idx, columns=ETFS)  # 1 = hold after this close
-    sig[val > HI] = 0
-    sig[val < LO] = 1
-    sig = sig.ffill().fillna(0)
+    r20 = pd.DataFrame({t: ((d[t].high - d[t].low) / d[t].close).rolling(20).mean() for t in ETFS}).reindex(idx)
+    sig = pd.DataFrame(0.0, index=idx, columns=ETFS)  # weight held after this close (0 or 1/SLOTS), same rules as combo.decide
+    age, v, rr = {}, val.to_numpy(), r20.to_numpy()
+    for i in range(len(idx)):
+        for j in list(age):
+            age[j] += 1
+            if v[i, j] > HI or age[j] >= MAXDAYS:
+                age.pop(j); sig.iat[i, j] = -1  # sold today: no buy-back
+        for j in sorted((j for j in range(len(ETFS)) if j not in age and sig.iat[i, j] == 0 and v[i, j] < LO and rr[i, j] >= RMIN), key=lambda j: v[i, j]):
+            if len(age) < SLOTS:
+                age[j] = 0
+        sig.iloc[i] = 0.0
+        for j in age:
+            sig.iat[i, j] = 1 / SLOTS
     rf = (d["SPY"].irx.reindex(idx).ffill().fillna(0) / 100 / 252)
     fx = d["EURUSD"].close.reindex(idx).ffill().bfill()  # ponytail: no EUR/USD before 2005 -> flat 2003-04
     hold = d["SPY"].close.reindex(idx) / fx               # SPY close here is dividend-adjusted, like SXR8
@@ -76,7 +86,7 @@ def run(start: str, end: str, path: str = str(DATA)) -> dict:
     if len(px) < 2:
         raise ValueError(f"pick at least two trading days between {full[0].date()} and {full[-1].date()}")
     days = px.index
-    w = sig.div(np.maximum(sig.sum(axis=1), SLOTS), axis=0)
+    w = sig
     held = w.shift().fillna(0)
     r = px.pct_change(fill_method=None).fillna(0)
     turn = w.diff().abs().sum(axis=1).fillna(w.abs().sum(axis=1))
