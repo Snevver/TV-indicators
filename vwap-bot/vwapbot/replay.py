@@ -2,7 +2,7 @@
 
 Tuesday Tom (bot half), the live rules in combo.py:
   IBS on 5 US ETF CFDs: buy when IBS < 0.10 and the 20-day average (high - low) / close >= 1%,
-  sell when IBS > 0.50 or on the 5th day held; 2 fixed slots of half Tom's money, lowest IBS first; Turnaround Tuesday DAX: Monday's close below its 40-day average -> Tom's whole
+  sell when IBS > 0.50 or on the 5th day held; 2 fixed slots of 75% of Tom's money each, lowest IBS first; Turnaround Tuesday DAX: Monday's close below its 40-day average -> Tom's whole
   money in the DAX from Monday's close to Wednesday's close.
 Steady Eddie (hold half): the S&P 500 in euros with dividends (like SXR8), whole shares only,
   so new money waits in cash until a share fits.
@@ -44,7 +44,7 @@ def _load(path: str = str(DATA)):
     rng = pd.DataFrame({t: d[t].high - d[t].low for t in ETFS}).reindex(idx)
     val = (px - pd.DataFrame({t: d[t].low for t in ETFS}).reindex(idx)) / rng.where(rng > 0)
     r20 = pd.DataFrame({t: ((d[t].high - d[t].low) / d[t].close).rolling(20).mean() for t in ETFS}).reindex(idx)
-    sig = pd.DataFrame(0.0, index=idx, columns=ETFS)  # weight held after this close (0 or 1/SLOTS), same rules as combo.decide
+    sig = pd.DataFrame(0.0, index=idx, columns=ETFS)  # weight held after this close (0 or 0.75), same rules as combo.decide
     age, v, rr = {}, val.to_numpy(), r20.to_numpy()
     for i in range(len(idx)):
         for j in list(age):
@@ -56,7 +56,7 @@ def _load(path: str = str(DATA)):
                 age[j] = 0
         sig.iloc[i] = 0.0
         for j in age:
-            sig.iat[i, j] = 1 / SLOTS
+            sig.iat[i, j] = 0.75
     rf = (d["SPY"].irx.reindex(idx).ffill().fillna(0) / 100 / 252)
     fx = d["EURUSD"].close.reindex(idx).ffill().bfill()  # ponytail: no EUR/USD before 2005 -> flat 2003-04
     hold = d["SPY"].close.reindex(idx) / fx               # SPY close here is dividend-adjusted, like SXR8

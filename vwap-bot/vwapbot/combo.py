@@ -6,7 +6,7 @@ Leg 1, IBS (decided 15:50 New York, every US trading day):
   IBS = (price - day low) / (day high - day low) per ETF (SPY, QQQ, IWM, DIA, MDY)
   buy: not held, IBS < 0.10 and the 20-day average (high - low) / close >= 1%
   sell: IBS > 0.50 or the 5th trading day held, whichever comes first
-  2 fixed slots: each buy gets half the book, held positions are never resized; both slots full -> skip;
+  2 fixed slots: each buy gets 75% of the book (up to 1.5x invested), held positions are never resized; both slots full -> skip;
   several signals on one day -> lowest IBS first. (Research 2026-12-10, tom_new_robust.py.)
 Leg 2, Turnaround Tuesday DAX (decided 17:25 Berlin, just before the Xetra close):
   Monday: DAX below its 40-day average -> buy the account's worth of EXS1 (iShares Core DAX) CFD
@@ -45,7 +45,7 @@ from .paper import Alpaca
 from .notify import BLUE, GREEN, GREY, RED, post
 
 ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
-LO, HI, SLOTS, RMIN, MAXDAYS = 0.10, 0.50, 2, 0.01, 5
+LO, HI, SLOTS, RMIN, MAXDAYS, SLOT_W = 0.10, 0.50, 2, 0.01, 5, 0.75  # each slot 75% of the book (CFD margin; max 1.5x)
 START_EUR = 3000.0  # per half; total €6,000
 TOPUP = 50.0        # per half, each month (virtual: paper IBKR takes no deposits)
 FIN_USD, FIN_EUR = 0.05, 0.045  # ponytail: fixed estimates (benchmark + 1.5%); the real rates drift
@@ -320,9 +320,10 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
             bk["age_day"] = str(today)
         sells, buys = decide(age, val, rng)
         plan = [(s, -pos[s]) for s in sells]
-        for s in buys:  # half the book each, capped by what the book has left beside the held ETFs
-            room = value() * fx - sum(pos[t] * px[t] for t in ETFS if t not in sells)
-            plan.append((s, math.floor(min(value() * fx / SLOTS, max(room, 0)) / px[s])))
+        room = value() * fx * SLOT_W * SLOTS - sum(pos[t] * px[t] for t in ETFS if t not in sells)
+        for s in buys:  # 75% of the book each, capped so all IBS positions stay within SLOTS x 75% of the book
+            plan.append((s, math.floor(min(value() * fx * SLOT_W, max(room, 0)) / px[s])))
+            room -= plan[-1][1] * px[s]
         if plan:
             for s, d in plan:  # sells first
                 if d:
