@@ -104,7 +104,7 @@ def _now_row(state, rows) -> list:
     qty = last.get("qty", {})
     if last.get("day") == today and not qty:
         return []
-    fx = _live("EURUSD=X") or last.get("eurusd", 1.08)
+    fx = last.get("eurusd") or 1.08  # the bot's own IBKR rate, so cash and positions use the same rate
     open_, tom = {}, bk["cash"]
     for s, q in qty.items():
         px = _live("EXS1.DE" if s == "DAX" else s)
