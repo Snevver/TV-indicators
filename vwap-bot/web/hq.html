@@ -525,10 +525,10 @@ function selectAgent(id, from3d){
 }
 
 // ---------- logbook: options trades and IBS decisions, each with its "why"
-function ibsLogRows(){  // Tom: one entry per 21:50 decision (trade or not); Eddie: his SXR8 buys
+function ibsLogRows(all){  // Tom: one entry per 21:50 decision (trade or not); Eddie: his SXR8 buys
   if(!S.ibs) return [];
   const out=[];
-  S.ibs.forEach((r,k)=>{ if(r.live || !inRange(r.day)) return;
+  S.ibs.forEach((r,k)=>{ if(r.live || (!all && !inRange(r.day))) return;
     const prev=S.ibs[k-1], tom=r.orders.filter(o=>!/SXR8$/.test(o)), ed=r.orders.filter(o=>/SXR8$/.test(o)), v=Object.values(r.ibs||{}).filter(x=>x!=null);
     const why=tom.length ? tom.map(o=>{const s=o.split(' ').pop(), x=r.ibs&&r.ibs[s]; return x!=null?`${s} IBS ${(+x).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':'> 0.50'}`:(s==='DAX'?(o.startsWith('BUY')?'DAX Monday, below 40-day avg':'DAX Wednesday exit'):s)}).join(' · ')
       : v.length ? `IBS ${Math.min(...v).toFixed(2)}–${Math.max(...v).toFixed(2)}: none below 0.10` : 'no signal';
@@ -538,12 +538,13 @@ function ibsLogRows(){  // Tom: one entry per 21:50 decision (trade or not); Edd
   return out;
 }
 function renderTrades(ts){
-  const rows=[...ts.map(t=>({t:t.entry_time, tr:t})), ...ibsLogRows().map(r=>({t:r.t, ib:r}))].sort((a,b)=>a.t<b.t?1:-1).slice(0,400);
+  let rows=[...ts.map(t=>({t:t.entry_time, tr:t})), ...ibsLogRows().map(r=>({t:r.t, ib:r}))].sort((a,b)=>a.t<b.t?1:-1).slice(0,400), earlier=false;
+  if(!rows.length && S.range==='Day'){ rows=ibsLogRows(true).map(r=>({t:r.t, ib:r})).sort((a,b)=>a.t<b.t?1:-1).slice(0,10); earlier=rows.length>0; }  // empty day: show the latest entries instead of nothing
   const tm=s=>s.slice(11,16), dpre=d=>S.range==='Day'?'':d.slice(5)+' ';
   const col=id=>(HQ.agents.find(a=>a.id===id)||{}).color||'var(--accent)';
   $('#dockNote').textContent=`${rows.length} entries · ${S.range==='Day'?$('#dayLabel').textContent:S.range}`;
-  $('#trades').innerHTML=rows.map(r=>{
-    if(r.ib){ const x=r.ib, ed=x.who==='eddie'; return `<tr class="t" data-ibs="${x.k}" data-who="${x.who}"><td class="num">${dpre(x.day)}${x.at}</td><td><span class="pill" style="--c:${ed?'#b8b4ab':IBSCOL}">${ed?'Eddie':'Tom'}</span></td><td>${x.orders.length?x.orders.map(o=>`<span style="color:${o.startsWith('BUY')?'var(--goodtxt)':'var(--badtxt)'}">${o.startsWith('BUY')?'▲':'▼'} ${esc(o)}</span>`).join('<br>'):'<span class="note">no trade</span>'}</td><td class="why">${esc(x.why)}</td><td></td><td></td><td></td><td>${ed?'buy':'daily decision'}</td><td class="num ${cls(x.pnl)}" style="text-align:right" title="change that day">${ed?'':money(x.pnl)}</td></tr>`; }
+  $('#trades').innerHTML=(earlier?`<tr><td colspan="9" class="note">Nothing on this day yet. Latest entries:</td></tr>`:'')+rows.map(r=>{
+    if(r.ib){ const x=r.ib, ed=x.who==='eddie'; return `<tr class="t" data-ibs="${x.k}" data-who="${x.who}"><td class="num">${earlier?x.day.slice(5)+' ':dpre(x.day)}${x.at}</td><td><span class="pill" style="--c:${ed?'#b8b4ab':IBSCOL}">${ed?'Eddie':'Tom'}</span></td><td>${x.orders.length?x.orders.map(o=>`<span style="color:${o.startsWith('BUY')?'var(--goodtxt)':'var(--badtxt)'}">${o.startsWith('BUY')?'▲':'▼'} ${esc(o)}</span>`).join('<br>'):'<span class="note">no trade</span>'}</td><td class="why">${esc(x.why)}</td><td></td><td></td><td></td><td>${ed?'buy':'daily decision'}</td><td class="num ${cls(x.pnl)}" style="text-align:right" title="change that day">${ed?'':money(x.pnl)}</td></tr>`; }
     const t=r.tr;
     return `<tr class="t" data-i="${S.data.trades.indexOf(t)}"><td class="num">${dpre(t.day)}${tm(t.entry_time)} → ${tm(t.exit_time)}</td>
     <td><span class="pill" style="--c:${col(t.bot)}">${esc(t.bot)}</span></td><td style="color:${t.side==='CALL'?'var(--goodtxt)':'var(--badtxt)'}">${t.side==='CALL'?'▲':'▼'} ${esc(t.side)}</td>
