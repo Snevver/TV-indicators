@@ -579,7 +579,8 @@ function modal(title, kv){
 
 function renderCalendar(){
   const tot={}; S.data.trades.forEach(t=>tot[t.day]=(tot[t.day]||0)+t.pnl);
-  (S.ibs||[]).forEach((r,i,R)=>{ if(i) tot[r.day]=(tot[r.day]||0)+r.equity-R[i-1].equity; });
+  const gain=r=>(r.mix??r.equity)-(r.start??(r.mix!=null?6000:3000));  // both halves, held SXR8 at today's price, deposits left out
+  (S.ibs||[]).forEach((r,i,R)=>{ tot[r.day]=(tot[r.day]||0)+gain(r)-(i?gain(R[i-1]):0); });
   const [y,m]=S.month.split('-').map(Number); const first=new Date(y,m-1,1);
   $('#monthLabel').textContent=first.toLocaleDateString('en-US',{month:'long',year:'numeric'})+' · all agents';
   let h=['Mon','Tue','Wed','Thu','Fri','Week'].map(d=>`<div class="h">${d}</div>`).join('');
