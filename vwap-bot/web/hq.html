@@ -1204,7 +1204,7 @@ function space(){
     vertexShader:`varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader:`
       uniform vec3 camPos; uniform float time; varying vec3 vW;
-      const float RS=.7, RIN=2.1, ROUT=4.6, B=9.0;          // in units of the horizon radius
+      const float RS=.5, RIN=3.0, ROUT=7.5, B=12.0;  // disk from the innermost stable orbit (3) outwards          // in units of the horizon radius
       float hash(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -1237,7 +1237,7 @@ function space(){
         col=1.-exp(-col*1.3);
         gl_FragColor=vec4(col, clamp(max(a,max(col.r,max(col.g,col.b))),0.,1.));
       }` });
-  const bhQuad=new THREE.Mesh(new THREE.PlaneGeometry(14,14), bhMat); bhQuad.renderOrder=5; BH.add(bhQuad);
+  const bhQuad=new THREE.Mesh(new THREE.PlaneGeometry(13,13), bhMat); bhQuad.renderOrder=5; BH.add(bhQuad);
   const bhGlow=sprite(softTex,0xff9a4a,26,.22); BH.add(bhGlow);
   const heat=new THREE.PointLight(0xffb070, 420, 0, 2); BH.add(heat);
   // the asteroid belt between Tom and Eddie
