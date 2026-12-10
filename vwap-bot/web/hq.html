@@ -1183,7 +1183,7 @@ function space(){
   scene.background=new THREE.Color(0x01020a); scene.fog=null; sun.intensity=0; sun.castShadow=false;
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
   scene.children.filter(o=>o.isHemisphereLight).forEach(h=>{ h.color.set(0x6070a0); h.groundColor.set(0x101425); h.intensity=.7; });
-  HOME.pos.set(0,12,27); const cq=ROUTE.match(/cam=([-\d.]+),([-\d.]+),([-\d.]+)/); if(cq) HOME.pos.set(+cq[1],+cq[2],+cq[3]);  // ?cam=x,y,z for checking angles HOME.target.set(0,0,0); camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
+  HOME.pos.set(0,12,27); const cq=ROUTE.match(/cam=([-\d.]+),([-\d.]+),([-\d.]+)/); if(cq) HOME.pos.set(+cq[1],+cq[2],+cq[3]);; /* ?cam=x,y,z to check angles */ HOME.target.set(0,0,0); camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
   controls.minAzimuthAngle=-Infinity; controls.maxAzimuthAngle=Infinity; controls.maxDistance=55; controls.minDistance=4; controls.maxPolarAngle=Math.PI*.62;
   let q=3; const R=()=>((q=Math.imul(q^q>>>15,2246822519)+0x9e3779b9|0)>>>0)/4294967296;
   const cv=(w,h,draw)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; draw(c.getContext('2d'),w,h); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t; };
