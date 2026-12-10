@@ -525,13 +525,17 @@ function selectAgent(id, from3d){
 }
 
 // ---------- logbook: options trades and IBS decisions, each with its "why"
-function ibsLogRows(){
+function ibsLogRows(){  // Tom: one entry per 21:50 decision (trade or not); Eddie: his SXR8 buys
   if(!S.ibs) return [];
-  return S.ibs.map((r,k)=>[r,k]).filter(([r])=>inRange(r.day) && r.orders.length).map(([r,k])=>{
-    const prev=S.ibs[k-1];
-    const why=r.orders.map(o=>{const s=o.split(' ').pop(), v=r.ibs&&r.ibs[s]; return v!=null?`${s} IBS ${(+v).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':'> 0.50'}`:(s==='DAX'?(o.startsWith('BUY')?'DAX Monday, below 40-day avg':'DAX Wednesday exit'):s)}).join(' · ');
-    return {ibs:true, k, day:r.day, t:r.day+'T15:50:00', orders:r.orders, why, pnl: prev? r.equity-prev.equity : 0};
+  const out=[];
+  S.ibs.forEach((r,k)=>{ if(r.live || !inRange(r.day)) return;
+    const prev=S.ibs[k-1], tom=r.orders.filter(o=>!/SXR8$/.test(o)), ed=r.orders.filter(o=>/SXR8$/.test(o)), v=Object.values(r.ibs||{}).filter(x=>x!=null);
+    const why=tom.length ? tom.map(o=>{const s=o.split(' ').pop(), x=r.ibs&&r.ibs[s]; return x!=null?`${s} IBS ${(+x).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':'> 0.50'}`:(s==='DAX'?(o.startsWith('BUY')?'DAX Monday, below 40-day avg':'DAX Wednesday exit'):s)}).join(' · ')
+      : v.length ? `IBS ${Math.min(...v).toFixed(2)}–${Math.max(...v).toFixed(2)}: none below 0.10` : 'no signal';
+    out.push({who:'tom', k, day:r.day, t:r.day+'T21:50:00', orders:tom, why, pnl: prev? (r.mix_b??r.equity)-(prev.mix_b??prev.equity)-((r.b_in||0)-(prev.b_in||0)) : 0, at:'21:50'});
+    if(ed.length) out.push({who:'eddie', k, day:r.day, t:r.day+'T17:25:00', orders:ed, why:'Whole SXR8 shares with the money that came in', pnl:0, at:'17:25'});
   });
+  return out;
 }
 function renderTrades(ts){
   const rows=[...ts.map(t=>({t:t.entry_time, tr:t})), ...ibsLogRows().map(r=>({t:r.t, ib:r}))].sort((a,b)=>a.t<b.t?1:-1).slice(0,400);
@@ -539,7 +543,7 @@ function renderTrades(ts){
   const col=id=>(HQ.agents.find(a=>a.id===id)||{}).color||'var(--accent)';
   $('#dockNote').textContent=`${rows.length} entries · ${S.range==='Day'?$('#dayLabel').textContent:S.range}`;
   $('#trades').innerHTML=rows.map(r=>{
-    if(r.ib){ const x=r.ib; return `<tr class="t" data-ibs="${x.k}"><td class="num">${dpre(x.day)}15:50</td><td><span class="pill" style="--c:${IBSCOL}">IBS</span></td><td>${x.orders.map(o=>`<span style="color:${o.startsWith('BUY')?'var(--goodtxt)':'var(--badtxt)'}">${o.startsWith('BUY')?'▲':'▼'} ${esc(o)}</span>`).join('<br>')}</td><td class="why">${esc(x.why)}</td><td></td><td></td><td></td><td>15:50 decision</td><td class="num ${cls(x.pnl)}" style="text-align:right" title="account change that day">${money(x.pnl)}</td></tr>`; }
+    if(r.ib){ const x=r.ib, ed=x.who==='eddie'; return `<tr class="t" data-ibs="${x.k}" data-who="${x.who}"><td class="num">${dpre(x.day)}${x.at}</td><td><span class="pill" style="--c:${ed?'#b8b4ab':IBSCOL}">${ed?'Eddie':'Tom'}</span></td><td>${x.orders.length?x.orders.map(o=>`<span style="color:${o.startsWith('BUY')?'var(--goodtxt)':'var(--badtxt)'}">${o.startsWith('BUY')?'▲':'▼'} ${esc(o)}</span>`).join('<br>'):'<span class="note">no trade</span>'}</td><td class="why">${esc(x.why)}</td><td></td><td></td><td></td><td>${ed?'buy':'daily decision'}</td><td class="num ${cls(x.pnl)}" style="text-align:right" title="change that day">${ed?'':money(x.pnl)}</td></tr>`; }
     const t=r.tr;
     return `<tr class="t" data-i="${S.data.trades.indexOf(t)}"><td class="num">${dpre(t.day)}${tm(t.entry_time)} → ${tm(t.exit_time)}</td>
     <td><span class="pill" style="--c:${col(t.bot)}">${esc(t.bot)}</span></td><td style="color:${t.side==='CALL'?'var(--goodtxt)':'var(--badtxt)'}">${t.side==='CALL'?'▲':'▼'} ${esc(t.side)}</td>
@@ -556,13 +560,16 @@ function showTrade(t){
   Object.entries(t.detail||{}).forEach(([k,v])=>kv.push([esc(k),esc(Array.isArray(v)?v.join(' / '):v)]));
   modal(`${esc(t.bot)} · ${esc(t.strategy)}`, kv);
 }
-function showIbs(k){
-  const r=S.ibs[k], prev=S.ibs[k-1];
-  const kv=[['Agent','Tuesday Tom · IBS + DAX Tuesday'],['Day',r.day+' · 15:50 New York'],['Orders',r.orders.join(', ')],['Holding after',r.held.join(', ')||'nothing (all cash)'],
-    ['Account',`$${Math.round(r.equity).toLocaleString()}`],['Day change',prev?`<span class="${cls(r.equity-prev.equity)}">${money(r.equity-prev.equity)}</span>`:'–'],['SPY',`$${r.spy}`]].map(([k,v])=>[k,k==='Day change'?v:esc(v)]);
-  Object.entries(r.ibs||{}).forEach(([s,v])=>kv.push([`IBS ${esc(s)}`, `${(+v).toFixed(2)} ${v<0.1?'· in bottom 10% → buy zone':v>0.8?'· in top 20% → sell zone':''}`]));
+function showIbs(k, who){
+  const r=S.ibs[k], prev=S.ibs[k-1], E=v=>'€'+Math.round(v).toLocaleString();
+  if(who==='eddie'){ modal('Steady Eddie · buy', [['Agent','Steady Eddie · S&P 500 (SXR8)'],['Day',r.day+' · 17:25 Berlin'],['Orders',r.orders.filter(o=>/SXR8$/.test(o)).join(', ')],
+    ['Now holds',`${r.hold_qty??'?'} SXR8`],['Eddie\'s value',r.mix_h!=null?E(r.mix_h):'–'],['Why','He buys whole SXR8 shares whenever the money for one is there (start, monthly €50, January rebalance). He never sells.']].map(([a,b])=>[a,esc(b)])); return; }
+  const tom=r.orders.filter(o=>!/SXR8$/.test(o)), dv=prev?(r.mix_b??r.equity)-(prev.mix_b??prev.equity)-((r.b_in||0)-(prev.b_in||0)):null;
+  const kv=[['Agent','Tuesday Tom · IBS + DAX Tuesday'],['Day',r.day+' · 21:50 NL (15:50 New York)'],['Orders',tom.join(', ')||'no trade'],['Holding after',r.held.join(', ')||'nothing (all cash)'],
+    ['Tom\'s money',E(r.mix_b??r.equity)],['Day change',dv!=null?`<span class="${cls(dv)}">${money(dv)}</span>`:'–'],['SPY',`$${r.spy}`]].map(([k,v])=>[k,k==='Day change'?v:esc(v)]);
+  Object.entries(r.ibs||{}).forEach(([s,v])=>kv.push([`IBS ${esc(s)}`, `${(+v).toFixed(2)} ${v<0.1?'· bottom 10% → buy':v>0.5?'· top half → sell if held':''}`]));
   kv.push(['How IBS works','(close − low) ÷ (high − low) of the day. Near 0 = closed at the low.']);
-  modal('IBS decision', kv);
+  modal('Tuesday Tom · daily decision', kv);
 }
 function modal(title, kv){
   $('#modalBody').innerHTML=`<div style="display:flex;align-items:center"><b>${title}</b><span class="spacer"></span><button id="x">✕</button></div><div class="kv">${kv.map(([k,v])=>`<span>${k}</span><span class="num">${v}</span>`).join('')}</div>`;
@@ -669,7 +676,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.set){const v=t.dataset.set==='dte'?+t.dataset.val:t.dataset.val;setBot({[t.dataset.set]:v})}
   else if(t.dataset.day){S.day=t.dataset.day;S.range='Day';load()}
   else if(t.dataset.tab){S.tab=t.dataset.tab;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('act',p.id==='pane-'+S.tab));setDock(true)}
-  else if(t.matches('tr.t')) t.dataset.ibs!=null ? showIbs(+t.dataset.ibs) : showTrade(S.data.trades[+t.dataset.i]);
+  else if(t.matches('tr.t')) t.dataset.ibs!=null ? showIbs(+t.dataset.ibs, t.dataset.who) : showTrade(S.data.trades[+t.dataset.i]);
   else if(t.id==='x'||t.id==='modal'){if(t.id==='x'||e.target.id==='modal')$('#modal').style.display='none'}
   else if(t.id==='prev'||t.id==='next'){const d=allDays();const k=d.indexOf(S.day)+(t.id==='next'?1:-1);if(d[k]){S.day=d[k];S.month=S.day.slice(0,7);load()}}
   else if(t.id==='mPrev'||t.id==='mNext'){const [y,m]=S.month.split('-').map(Number);const d=new Date(y,m-1+(t.id==='mNext'?1:-1),1);S.month=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;renderCalendar()}
