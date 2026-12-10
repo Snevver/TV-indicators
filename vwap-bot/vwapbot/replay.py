@@ -14,6 +14,8 @@ Costs in euros at the real account size (IBKR, Dec 2026):
   US ETF CFD: $1 minimum per order + 1 bp spread, financing T-bill rate (^IRX) + 1.5%/yr on what is held;
   DAX (EXS1 CFD): €3 per order + 2 bps spread, 4.5%/yr per night;
   SXR8: €3 per purchase. Idle cash earns nothing. A decision only uses that day's bar and earlier ones.
+Fees are real euros on the real (growing) book, so their drag shrinks as the book grows. The research
+(tom_new_robust.py) charges them as if the book stays €3,000 forever: same returns otherwise, ~4-5%/yr lower.
 
 Data: data/ibs_replay.csv.gz (time,ticker,open,high,low,close,irx; DAX = Yahoo ^GDAXI, EURUSD), not in git.
 """
@@ -176,7 +178,7 @@ def run(start: str, end: str, path: str = str(DATA)) -> dict:
         flows = [(days[0], -float(dep.iloc[0]))] + [(d, -float(a)) for d, a in added.items() if a] + [(days[-1], float(v.iloc[-1]))]
         p = "" if k == "bot" else k + "_"
         summary.update({f"{p}final": float(v.iloc[-1]), f"{p}ret": float(v.iloc[-1] / dep.iloc[-1] - 1),
-                        f"{p}cagr": xirr(flows), f"{p}dd": float(-(idx / idx.cummax() - 1).min())})
+                        f"{p}cagr": float(idx.iloc[-1] ** (252 / len(idx)) - 1), f"{p}xirr": xirr(flows), f"{p}dd": float(-(idx / idx.cummax() - 1).min())})
         years[k] = ((1 + twr).groupby(days.year).prod() - 1).round(4)
     summary["years"] = [{"year": int(y), "mix": float(years["mix"][y]), "bot": float(years["bot"][y]), "hold": float(years["hold"][y])}
                         for y in years["mix"].index]
