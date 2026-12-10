@@ -568,7 +568,7 @@ function showIbs(k, who){
   const tom=r.orders.filter(o=>!/SXR8$/.test(o)), dv=prev?(r.mix_b??r.equity)-(prev.mix_b??prev.equity)-((r.b_in||0)-(prev.b_in||0)):null;
   const kv=[['Agent','Tuesday Tom · IBS + DAX Tuesday'],['Day',r.day+' · 21:50 NL (15:50 New York)'],['Orders',tom.join(', ')||'no trade'],['Holding after',r.held.join(', ')||'nothing (all cash)'],
     ['Tom\'s money',E(r.mix_b??r.equity)],['Day change',dv!=null?`<span class="${cls(dv)}">${money(dv)}</span>`:'–'],['SPY',`$${r.spy}`]].map(([k,v])=>[k,k==='Day change'?v:esc(v)]);
-  Object.entries(r.ibs||{}).forEach(([s,v])=>kv.push([`IBS ${esc(s)}`, `${(+v).toFixed(2)} ${v<0.1?'· bottom 10% → buy':v>0.5?'· top half → sell if held':''}`]));
+  Object.entries(r.ibs||{}).filter(([,v])=>v!=null).forEach(([s,v])=>kv.push([`IBS ${esc(s)}`, `${(+v).toFixed(2)} ${v<0.1?'· bottom 10% → buy':v>0.5?'· top half → sell if held':''}`]));
   kv.push(['How IBS works','(close − low) ÷ (high − low) of the day. Near 0 = closed at the low.']);
   modal('Tuesday Tom · daily decision', kv);
 }

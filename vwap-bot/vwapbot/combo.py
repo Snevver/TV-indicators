@@ -63,6 +63,24 @@ def ibs_targets(held: list[str], equity_usd: float, px: dict[str, float]) -> dic
     return t
 
 
+def day_bars(api: Alpaca, sym: str, today) -> pd.DataFrame:
+    """Today's 1-min bars: SIP (all US exchanges, like the backtest's daily bars) up to 16 minutes ago,
+    which Alpaca's free plan allows, then IEX for the last minutes. IEX alone is thin for MDY/DIA."""
+    cut = pd.Timestamp.now(tz=NY).floor("min") - pd.Timedelta(minutes=16)
+    sip = api.bars_today(sym, days_back=1, feed="sip", end=cut)
+    iex = api.bars_today(sym, days_back=1)
+    d = pd.concat([sip, iex[iex.index > cut]]).sort_index()
+    return d[d.index.date == today]
+
+
+def xetra_open(today) -> bool:
+    """True if the DAX traded today (Xetra holidays such as 1 Jan, Good Friday, Easter Monday are weekdays too)."""
+    req = urllib.request.Request("https://query1.finance.yahoo.com/v8/finance/chart/%5EGDAXI?range=5d&interval=1d",
+                                 headers={"User-Agent": "Mozilla/5.0"})
+    t = json.load(urllib.request.urlopen(req, timeout=20))["chart"]["result"][0]["meta"]["regularMarketTime"]
+    return pd.Timestamp(t, unit="s", tz=BER).date() == today
+
+
 def tt_signal(closes: list[float]) -> bool:
     """closes: daily DAX closes, the last one being today's (Monday's)."""
     return len(closes) >= TT_MA and closes[-1] < sum(closes[-TT_MA:]) / TT_MA
@@ -158,6 +176,9 @@ def sxr8(ib):
 def hold_step(book_f: Path) -> list[str]:
     """Xetra hours. First run: buy SXR8 for the hold half. First weekday of January: back to 50/50."""
     today = pd.Timestamp.now(tz=BER).date()
+    if not xetra_open(today):
+        print(f"HOLD {today}: Xetra closed, nothing to do", flush=True)
+        return []
     bk, hf = load_book(book_f), hold_file(book_f)
     hb = load_hold(hf)
     _, px = yahoo("SXR8.DE")
@@ -203,6 +224,9 @@ def hold_step(book_f: Path) -> list[str]:
 def tt_step(book_f: Path) -> list[str]:
     """17:25 Berlin: Monday buy if DAX < 40-day average; sell from Wednesday on."""
     today = pd.Timestamp.now(tz=BER)
+    if not xetra_open(today.date()):
+        print(f"TT {today.date()}: Xetra closed, nothing to do", flush=True)
+        return []
     bk = load_book(book_f)
     ib, acct = connect()
     done = []
@@ -250,12 +274,21 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
         pos = {s: pos_of(ib, acct, con[s]) for s in con}
         px, val, held = {}, {}, []
         for s in ETFS:
-            df = api.bars_today(s, days_back=4)
-            px[s] = float(df.close.iloc[-1])
-            d = df[df.index.date == today]
+            d = day_bars(api, s, today)
+            if d.empty:  # no data today: keep what we have, never a forced sell
+                val[s] = None
+                if pos[s] > 0:
+                    held.append(s)
+                print(f"{s}: no bars today, keeping position {pos[s]}", flush=True)
+                continue
+            px[s] = float(d.close.iloc[-1])
             val[s] = round(ibs(float(d.high.max()), float(d.low.min()), px[s]), 3)
             if hold(val[s], pos[s] > 0):
                 held.append(s)
+        for s in ETFS:  # sizing needs a price for every held ETF
+            if s not in px and pos[s]:
+                px[s] = float(api.bars_today(s, days_back=7).close.iloc[-1])
+            px.setdefault(s, 1.0)
         fx = eurusd(ib)
         dax_px = yahoo("EXS1.DE")[1] if pos["DAX"] else 0.0
         hb = load_hold(hold_file(book_f))
@@ -293,7 +326,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
     finally:
         ib.disconnect()
     if orders == pre:  # nothing traded at 21:50 (earlier SXR8/DAX fills already got their own post)
-        post(f"{today}: no trades today", f"IBS: " + ", ".join(f"{s} {v:.2f}" for s, v in val.items())
+        post(f"{today}: no trades today", f"IBS: " + ", ".join(f"{s} {'?' if v is None else f'{v:.2f}'}" for s, v in val.items())
              + f". Holding: {', '.join(held + (['DAX'] if pos['DAX'] else [])) or 'cash'}. Total €{bk['equity'] + hold_v:,.0f} (put in €{bk.get('dep', 2 * START_EUR):,.0f}).", GREY)
     row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "start": bk.get("dep", 2 * START_EUR),
            "mix_b": bk["equity"], "mix_h": round(hold_v, 2), "mix": round(bk["equity"] + hold_v, 2), "b_in": round(bk["in"], 2), "h_in": round(hb["in"], 2),
@@ -341,4 +374,14 @@ if __name__ == "__main__":  # self-checks
     assert ibs_targets(["SPY"], 5800.0, {s: 680 for s in ETFS})["SPY"] == 4  # one held: half the book
     assert hold(0.05, False) and not hold(0.2, False) and hold(0.5, True) and not hold(0.51, True)
     assert tt_signal([100.0] * 39 + [99.0]) and not tt_signal([100.0] * 39 + [101.0]) and not tt_signal([90.0] * 10)
+    class FakeApi:  # day_bars: SIP up to the cut, IEX after it, only today
+        def bars_today(self, sym, days_back=4, feed="iex", end=None):
+            now = pd.Timestamp.now(tz=NY).floor("min")
+            ix = pd.DatetimeIndex([now - pd.Timedelta(minutes=m) for m in (30, 20, 5, 1)])
+            df = pd.DataFrame({"open": 1.0, "high": [10, 9, 8, 7], "low": 1.0, "close": [2, 3, 4, 5], "volume": 1.0}, index=ix)
+            df["high"] = df.high + (100 if feed == "iex" else 0)  # IEX-only highs must only count after the cut
+            return df[df.index <= end] if end is not None else df
+    d = day_bars(FakeApi(), "MDY", pd.Timestamp.now(tz=NY).date())
+    if len(d) == 4:  # (skip just after midnight NY, when the fake bars fall on yesterday)
+        assert list(d.close) == [2, 3, 4, 5] and d.high.max() == 108, d
     print("ok")

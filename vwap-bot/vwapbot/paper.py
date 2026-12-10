@@ -54,12 +54,14 @@ class Alpaca:
     def account(self):
         return self._req("GET", PAPER_URL, "/v2/account")
 
-    def bars_today(self, symbol: str, days_back: int = 4) -> pd.DataFrame:
+    def bars_today(self, symbol: str, days_back: int = 4, feed: str = "iex", end: pd.Timestamp | None = None) -> pd.DataFrame:
         start = (pd.Timestamp.now(tz=NY) - pd.Timedelta(days=days_back)).normalize()
         rows, token = [], None
         while True:
-            p = {"timeframe": "1Min", "start": start.isoformat(), "limit": 10000, "feed": "iex",
+            p = {"timeframe": "1Min", "start": start.isoformat(), "limit": 10000, "feed": feed,
                  "adjustment": "all"}
+            if end is not None:
+                p["end"] = end.isoformat()
             if token:
                 p["page_token"] = token
             js = self._req("GET", DATA_URL, f"/v2/stocks/{symbol}/bars", p)
@@ -67,6 +69,8 @@ class Alpaca:
             token = js.get("next_page_token")
             if not token:
                 break
+        if not rows:
+            return pd.DataFrame(columns=["open", "high", "low", "close", "volume"], index=pd.DatetimeIndex([], tz=NY))
         df = pd.DataFrame(rows).rename(columns={"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"})
         df.index = pd.DatetimeIndex(pd.to_datetime(df.pop("t"), utc=True).dt.tz_convert(NY))
         return regular_session(df[["open", "high", "low", "close", "volume"]].astype(float))
