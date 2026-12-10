@@ -40,7 +40,6 @@ from pathlib import Path
 import pandas as pd
 
 from .data import NY
-from .ibs import ibs
 from .paper import Alpaca
 from .notify import BLUE, GREEN, GREY, RED, post
 
@@ -52,6 +51,10 @@ FIN_USD, FIN_EUR = 0.05, 0.045  # ponytail: fixed estimates (benchmark + 1.5%); 
 TT_MA, TT_AT = 40, (17, 25)     # Berlin time, 5 min before the Xetra close auction
 BER = "Europe/Berlin"
 PAPER_PORTS = (4002, 7497)
+
+
+def ibs(high: float, low: float, price: float) -> float:
+    return 0.5 if high <= low else (price - low) / (high - low)
 
 
 def decide(age: dict[str, int], val: dict, rng: dict) -> tuple[list[str], list[str]]:

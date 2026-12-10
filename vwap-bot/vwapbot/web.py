@@ -1,7 +1,6 @@
-"""Dashboard server: stdlib only. Serves web/index.html and a small JSON API.
+"""Dashboard server: stdlib only. Serves web/hq.html (the space dashboard) and a small read-only JSON API.
 
 Plain HTTP with no login: keep it on your LAN (default bind is localhost).
-Anyone who can open it can flip the paper bots' switches.
 """
 from __future__ import annotations
 
@@ -10,21 +9,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .rules import Config
-from .store import Store
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
 
-def make_handler(books: dict[str, Path]):
-    stores: dict[str, Store] = {}
-
-    def store(name: str) -> Store:
-        name = name if name in books else "paper"
-        if name not in stores:
-            stores[name] = Store(books[name])
-        return stores[name]
-
+def make_handler(state: Path):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -52,18 +41,8 @@ def make_handler(books: dict[str, Path]):
         def do_GET(self):
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
-            s = store(q.get("book", "paper"))
-            if u.path == "/api/summary":
-                rep = s.meta("report")
-                return self._json({
-                    "book": q.get("book", "paper"),
-                    "books": [b for b, p in books.items() if p.exists() or b == "paper"],
-                    "bots": [c.to_dict() for c in s.bots()],
-                    "status": s.status(),
-                    "trades": s.trades(),
-                    "days": s.days(),
-                    "report": json.loads(rep) if rep else None,
-                })
+            if u.path == "/api/summary":  # the old options bots are gone; the page still asks
+                return self._json({"book": "paper", "books": ["paper"], "bots": [], "status": {}, "trades": [], "days": [], "report": None})
             if u.path == "/api/sxr8":  # Steady Eddie's wall chart: SXR8 daily closes, cached 10 min
                 import time
                 if time.time() - _px_cache.get("ts", 0) > 600:
@@ -74,41 +53,22 @@ def make_handler(books: dict[str, Path]):
                         _px_cache["ts"] = time.time()
                 return self._json(_px_cache.get("series", []))
             if u.path == "/api/ibs":
-                f = books["paper"].parent / "ibs.json"
+                f = state / "ibs.json"
                 rows = json.loads(f.read_text()) if f.exists() else []
-                return self._json(rows + _now_row(books["paper"].parent, rows))
+                return self._json(rows + _now_row(state, rows))
             if u.path == "/api/replay":  # IBS 5-ETF replay over history (simulated, not the paper account)
                 from . import replay
                 try:
                     return self._json(replay.run(q.get("start", "2020-01-01"), q.get("end", "2030-01-01"), start_eur=min(max(float(q.get("eur", 6000)), 100), 1e7), monthly=min(max(float(q.get("month", 100)), 0), 1e6)))
                 except (ValueError, FileNotFoundError) as e:
                     return self._json({"error": str(e)}, 400)
-            if u.path == "/api/bars":
-                return self._json(s.bars(q.get("day", "")))
-            if u.path in ("/", "/hq", "/index.html", "/gallery", "/swamp"):
+            if u.path in ("/", "/hq", "/index.html"):
                 return self._file(WEB / "hq.html")
-            if u.path == "/classic":
-                return self._file(WEB / "index.html")
             if u.path.startswith(("/vendor/", "/fonts/")):
                 f = (WEB / u.path.lstrip("/")).resolve()
                 root = (WEB / u.path.split("/")[1]).resolve()
                 if f.is_file() and root in f.parents:
                     return self._file(f, cache=True)
-            self._json({"error": "not found"}, 404)
-
-        def do_POST(self):
-            u = urlparse(self.path)
-            q = {k: v[0] for k, v in parse_qs(u.query).items()}
-            if u.path == "/api/bot":
-                n = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(n) or b"{}")
-                s = store(q.get("book", "paper"))
-                old = {c.name: c for c in s.bots()}
-                if body.get("name") not in old:
-                    return self._json({"error": "unknown bot"}, 400)
-                merged = dict(old[body["name"]].to_dict(), **body)
-                s.save_bot(Config.from_dict(merged))
-                return self._json({"ok": True})
             self._json({"error": "not found"}, 404)
 
     return H
@@ -140,7 +100,7 @@ def _now_row(state, rows) -> list:
                  spy=last.get("spy", 0), ibs=last.get("ibs", {}), held=last.get("held", []))]
 
 
-def serve(books: dict[str, Path], host: str = "127.0.0.1", port: int = 6770):
-    httpd = ThreadingHTTPServer((host, port), make_handler(books))
+def serve(state: Path, host: str = "127.0.0.1", port: int = 6770):
+    httpd = ThreadingHTTPServer((host, port), make_handler(state))
     print(f"dashboard on http://{host}:{port}")
     httpd.serve_forever()
