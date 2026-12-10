@@ -1183,7 +1183,7 @@ function space(){
   scene.background=new THREE.Color(0x01020a); scene.fog=null; sun.intensity=0; sun.castShadow=false;
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
   scene.children.filter(o=>o.isHemisphereLight).forEach(h=>{ h.color.set(0x6070a0); h.groundColor.set(0x101425); h.intensity=.7; });
-  HOME.pos.set(0,12,27); HOME.target.set(0,0,0); camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
+  HOME.pos.set(0,12,27); const cq=ROUTE.match(/cam=([-\d.]+),([-\d.]+),([-\d.]+)/); if(cq) HOME.pos.set(+cq[1],+cq[2],+cq[3]);  // ?cam=x,y,z for checking angles HOME.target.set(0,0,0); camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
   controls.minAzimuthAngle=-Infinity; controls.maxAzimuthAngle=Infinity; controls.maxDistance=55; controls.minDistance=4; controls.maxPolarAngle=Math.PI*.62;
   let q=3; const R=()=>((q=Math.imul(q^q>>>15,2246822519)+0x9e3779b9|0)>>>0)/4294967296;
   const cv=(w,h,draw)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; draw(c.getContext('2d'),w,h); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t; };
@@ -1196,23 +1196,49 @@ function space(){
     scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:col, size:sz, map:softTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, sizeAttenuation:true}))); });
   [[0x6a2bd0,-80,30,-120,140],[0x1f6fd0,110,-20,-90,120],[0xd03a8a,-40,-50,130,110],[0x2ab0c0,60,60,120,90]].forEach(([c,x,y,z,s])=>{ const n=sprite(softTex,c,s,.22); n.position.set(x,y,z); scene.add(n); });
   const far=sprite(softTex,0xffe2c0,18,.5); far.position.set(-120,40,-150); scene.add(far);   // a distant galaxy
-  // the black hole: an event horizon, a hot spinning disk, a photon ring and the lensed back of the disk
+  // the black hole, Gargantua style: a camera-facing quad that ray-marches bent light (Schwarzschild photon paths)
+  // through a thin hot disk. Gives the lensed back of the disk over and under the hole, a photon ring, Doppler-bright side.
   const BH=new THREE.Group(); scene.add(BH);
-  const horizon=new THREE.Mesh(new THREE.SphereGeometry(1.3,48,32), new THREE.MeshBasicMaterial({color:0x000000, depthTest:false, transparent:true}));  // transparent pass, so renderOrder puts it after the additive disk
-  horizon.renderOrder=10; BH.add(horizon);  // always pure black: drawn over the disk (planets never pass between camera and hole at this distance)
-  const diskTex=cv(1024,1024,(x,w)=>{ const c=w/2;
-    const g=x.createRadialGradient(c,c,c*.26,c,c,c); g.addColorStop(0,'rgba(255,250,235,1)'); g.addColorStop(.12,'rgba(255,215,140,.95)'); g.addColorStop(.35,'rgba(255,140,50,.7)'); g.addColorStop(.7,'rgba(190,50,30,.25)'); g.addColorStop(1,'rgba(80,10,40,0)');
-    x.fillStyle=g; x.beginPath(); x.arc(c,c,c,0,Math.PI*2); x.fill();  // the hole in the middle is cut out below
-    for(let i=0;i<900;i++){ const r=c*(.27+R()**1.6*.7), a=R()*7, L=.2+R()*.9; x.strokeStyle=`rgba(255,${200+R()*55|0},${150+R()*80|0},${.05+R()*.18})`; x.lineWidth=1+R()*3; x.beginPath(); x.arc(c,c,r,a,a+L); x.stroke(); }
-    x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(c,c,c*.26,0,7); x.fill(); });
-  const disk=new THREE.Mesh(new THREE.PlaneGeometry(12,12), new THREE.MeshBasicMaterial({map:diskTex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide}));
-  disk.rotation.x=-Math.PI/2; const tilt=new THREE.Group(); tilt.rotation.z=.12; tilt.add(disk); BH.add(tilt);
-  const ringTex=cv(512,512,(x,w)=>{ const c=w/2;
-    for(let k=0;k<30;k++){ x.strokeStyle=`rgba(255,${220-k*3},${170-k*4},${.06*(1-k/30)})`; x.lineWidth=2+k*1.6; x.beginPath(); x.arc(c,c,c*.33,0,7); x.stroke(); }
-    x.strokeStyle='rgba(255,245,225,.95)'; x.lineWidth=3; x.beginPath(); x.arc(c,c,c*.33,0,7); x.stroke();
-    x.save(); x.translate(c,c*.98); x.scale(1,.42); for(let k=0;k<18;k++){ x.strokeStyle=`rgba(255,${190-k*4},90,${.09*(1-k/18)})`; x.lineWidth=4+k*3; x.beginPath(); x.arc(0,0,c*.55,Math.PI*1.04,Math.PI*1.96); x.stroke(); } x.restore(); });
-  const halo=sprite(ringTex,0xffffff,8); halo.material.blending=THREE.AdditiveBlending; BH.add(halo); halo.renderOrder=11; halo.material.depthTest=false;
-  const bhGlow=sprite(softTex,0xff8a3a,22,.35); BH.add(bhGlow);
+  const bhMat=new THREE.ShaderMaterial({ transparent:true, depthWrite:false, premultipliedAlpha:true,
+    uniforms:{ camPos:{value:new THREE.Vector3()}, time:{value:0} },
+    vertexShader:`varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader:`
+      uniform vec3 camPos; uniform float time; varying vec3 vW;
+      const float RS=1.3, RIN=2.1, ROUT=4.6, B=9.0;          // in units of the horizon radius
+      float hash(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453); }
+      float noise(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+      vec3 disk(vec3 q, vec3 dir){
+        float r=length(q.xz), t=(r-RIN)/(ROUT-RIN), ang=atan(q.z,q.x);
+        float spin=ang+time*.9/pow(r,1.5);                     // inner parts orbit faster
+        float gas=.45+.55*noise(vec2(spin*6.,r*5.))*noise(vec2(spin*14.+3.,r*11.));
+        vec3 c=mix(vec3(1.,.96,.88),vec3(1.,.62,.25),smoothstep(0.,.45,t)); c=mix(c,vec3(.75,.2,.06),smoothstep(.45,1.,t));
+        float edge=smoothstep(0.,.06,t)*(1.-smoothstep(.55,1.,t));
+        float dop=clamp(1.+.75*dot(normalize(vec3(-q.z,0.,q.x)),-dir),.15,2.);   // the side coming at you is brighter
+        return c*gas*edge*pow(dop,3.)*1.9*(1.15-t*.6);
+      }
+      void main(){
+        vec3 ro=camPos/RS, rd=normalize(vW-camPos);
+        float b=dot(ro,rd), c=dot(ro,ro)-B*B, h=b*b-c; if(h<0.) discard;
+        vec3 p=ro+rd*max(-b-sqrt(h),0.), v=rd; vec3 L=cross(p,v); float h2=dot(L,L);
+        vec3 col=vec3(0.); float a=0., minr=1e9;
+        for(int i=0;i<360;i++){
+          float r=length(p); minr=min(minr,r);
+          if(r<1.){ a=1.; break; }
+          float dt=clamp(.04*r,.012,.3);
+          vec3 np=p+v*dt; v=normalize(v-1.5*h2*p/pow(r,5.)*dt);
+          if(p.y*np.y<0.){ vec3 q=mix(p,np,p.y/(p.y-np.y)); float rr=length(q.xz);
+            if(rr>RIN && rr<ROUT){ vec3 e=disk(q,v); float o=clamp(max(e.r,max(e.g,e.b))*.7,0.,.95); col+=e*(1.-a); a+=(1.-a)*o; } }
+          p=np; if(length(p)>B+.5 && dot(p,v)>0.) break;
+          if(a>.99) break;
+        }
+        col+=vec3(1.,.82,.6)*exp(-pow((minr-1.52)*9.,2.))*.9*(1.-a);   // thin photon ring
+        col+=vec3(1.,.6,.3)*.05/max(minr-1.,.05)*(1.-a);                 // soft glow close to the hole
+        col=1.-exp(-col*1.3);
+        gl_FragColor=vec4(col, clamp(max(a,max(col.r,max(col.g,col.b))),0.,1.));
+      }` });
+  const bhQuad=new THREE.Mesh(new THREE.PlaneGeometry(24,24), bhMat); bhQuad.renderOrder=5; BH.add(bhQuad);
+  const bhGlow=sprite(softTex,0xff9a4a,26,.22); BH.add(bhGlow);
   const heat=new THREE.PointLight(0xffb070, 420, 0, 2); BH.add(heat);
   // the asteroid belt between Tom and Eddie
   const rock=new THREE.DodecahedronGeometry(.05,0), NB=900, belt=new THREE.InstancedMesh(rock, new THREE.MeshStandardMaterial({color:0x7d7a76, roughness:.95, flatShading:true}), NB), m4=new THREE.Matrix4(), e=new THREE.Euler(), qq=new THREE.Quaternion(), v=new THREE.Vector3(), sc=new THREE.Vector3();
@@ -1247,7 +1273,7 @@ function space(){
     a.planet={g,body,atm,moons,holo,orbitR,R0,ang:hold?2.2:.4,speed:hold?.012:.035,hold};
   };
   swampTick.push(dt=>{
-    disk.rotation.z-=dt*.25; halo.material.rotation+=dt*.02; bhGlow.material.opacity=.3+Math.sin(performance.now()/900)*.05;
+    bhMat.uniforms.time.value+=dt; bhMat.uniforms.camPos.value.copy(camera.position); bhQuad.quaternion.copy(camera.quaternion); bhGlow.material.opacity=.2+Math.sin(performance.now()/900)*.03;
     belt.rotation.y+=dt*.008;
     agents.forEach(a=>{ const P=a.planet; if(!P) return; const m=a.mode, asleep=m==='sit'||m==='rest'||m==='off';
       P.ang+=dt*P.speed*(asleep?.4:1); P.g.position.set(Math.cos(P.ang)*P.orbitR, Math.sin(P.ang*1.3)*.15, Math.sin(P.ang)*P.orbitR);
