@@ -364,7 +364,6 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
 
 def run_combo(log: Path, book_f: Path, poll: int = 20):
     api = Alpaca("IBS_")  # market data only; no Alpaca orders
-    post("Tuesday Tom and Steady Eddie are running", "IBS decision every US trading day at 21:50, DAX Tuesday on Mondays 17:25, €50 + €50 top-up each month.", BLUE)
     print(f"50/50 loop started (IBKR PAPER): combo bot €{START_EUR:,.0f} (IBS on {', '.join(ETFS)} + Turnaround Tuesday DAX) + hold SXR8 €{START_EUR:,.0f}", flush=True)
     rows = json.loads(log.read_text()) if log.exists() else []
     done_ibs = rows[-1]["day"] if rows else None  # a restart never trades twice in one day
