@@ -467,7 +467,7 @@ function renderDossier(ts){
 }
 function ibsBody(){
   const R=S.ibs;
-  const rule=`<div class="setup"><div><span>▸ Buy</span><span>ETF closes in bottom 10% of its day range</span></div><div><span>▸ Sell</span><span>ETF closes in top half of its day range</span></div><div><span>▸ Size</span><span>½ each (⅓ if 3+), never more than the €3k bot half, rest in cash</span></div><div><span>▸ When</span><span>once a day, 15:50 New York (21:50 NL)</span></div><div><span>▸ DAX</span><span>Monday 17:25: DAX below 40-day average → buy €3k DAX (EXS1 CFD), sell Wednesday 17:25</span></div></div>`
+  const rule=`<div class="setup"><div><span>▸ Buy</span><span>ETF closes in bottom 10% of its day range, and it has moved ≥ 1% a day on average over 20 days</span></div><div><span>▸ Sell</span><span>ETF closes in top half of its day range, or on the 5th day held</span></div><div><span>▸ Size</span><span>2 slots of half Tom's money each, never resized; both full → skip; lowest IBS first</span></div><div><span>▸ When</span><span>once a day, 15:50 New York (21:50 NL)</span></div><div><span>▸ DAX</span><span>Monday 17:25: DAX below 40-day average → buy €3k DAX (EXS1 CFD), sell Wednesday 17:25</span></div></div>`
     +`<div class="chips">${['SPY','QQQ','IWM','DIA','MDY','DAX'].map(s=>`<span class="chip ${R.length&&R[R.length-1].held.includes(s)?'y':''}">${s}${R.length&&R[R.length-1].ibs&&R[R.length-1].ibs[s]!=null?' '+(+R[R.length-1].ibs[s]).toFixed(2):''}</span>`).join('')}</div>`;
   if(!R.length) return `<div class="pnl">€0</div><div class="line">First decision at 15:50 New York time, as CFDs on the IBKR paper account. €3,000 pretend money for the bot, €3,000 held in the S&P 500.</div>${rule}`;
   const a=R[0], z=R[R.length-1], pnl=z.mix!=null?z.mix_b-z.b_in:z.equity-a.equity, hold=a.equity*(z.spy/a.spy)-a.equity, n=R.reduce((k,x)=>k+x.orders.length,0);
@@ -530,7 +530,7 @@ function ibsLogRows(all){  // Tom: one entry per 21:50 decision (trade or not); 
   const out=[];
   S.ibs.forEach((r,k)=>{ if(r.live || (!all && !inRange(r.day))) return;
     const prev=S.ibs[k-1], tom=r.orders.filter(o=>!/SXR8$/.test(o)), ed=r.orders.filter(o=>/SXR8$/.test(o)), v=Object.values(r.ibs||{}).filter(x=>x!=null);
-    const why=tom.length ? tom.map(o=>{const s=o.split(' ').pop(), x=r.ibs&&r.ibs[s]; return x!=null?`${s} IBS ${(+x).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':'> 0.50'}`:(s==='DAX'?(o.startsWith('BUY')?'DAX Monday, below 40-day avg':'DAX Wednesday exit'):s)}).join(' · ')
+    const why=tom.length ? tom.map(o=>{const s=o.split(' ').pop(), x=r.ibs&&r.ibs[s]; return x!=null?`${s} IBS ${(+x).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':x>0.5?'> 0.50':'· 5th day held'}`:(s==='DAX'?(o.startsWith('BUY')?'DAX Monday, below 40-day avg':'DAX Wednesday exit'):s)}).join(' · ')
       : v.length ? `IBS ${Math.min(...v).toFixed(2)}–${Math.max(...v).toFixed(2)}: none below 0.10` : 'no signal';
     out.push({who:'tom', k, day:r.day, t:r.day+'T21:50:00', orders:tom, why, pnl: prev? (r.mix_b??r.equity)-(prev.mix_b??prev.equity)-((r.b_in||0)-(prev.b_in||0)) : 0, at:'21:50'});
     if(ed.length) out.push({who:'eddie', k, day:r.day, t:r.day+'T17:25:00', orders:ed, why:'Whole SXR8 shares with the money that came in', pnl:0, at:'17:25'});
