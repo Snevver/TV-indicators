@@ -175,7 +175,7 @@ body[data-style=space] .hint{color:var(--faint);opacity:.7}
   <div class="seg" id="book"></div>
   <div class="seg" id="rp" style="display:none;align-items:center;gap:4px" title="Simulated: the IBS rules replayed on past prices, not the paper account">
     <b style="padding:0 6px;color:var(--warn)">SIMULATED</b>
-    <select id="rpBot" aria-label="Bot to simulate"><option value="te">Tom &amp; Eddie</option><option value="goldie">Goldie (lab)</option><option value="yen">Yen (lab)</option><option value="tom2">Tom 2 (lab)</option><option value="dax">Dax (lab)</option><option value="btc">Satoshi (lab)</option><option value="eth">Vitalik (lab)</option></select>
+    <select id="rpBot" aria-label="Bot to simulate"><option value="all">All bots</option><option value="te" selected>Tom &amp; Eddie</option><option value="goldie">Goldie (lab)</option><option value="yen">Yen (lab)</option><option value="tom2">Tom 2 (lab)</option><option value="dax">Dax (lab)</option><option value="btc">Satoshi (lab)</option><option value="eth">Vitalik (lab)</option></select>
     <input type="date" id="rpFrom" value="2020-01-02" min="2000-01-03" aria-label="Replay start">
     <span>→</span><input type="date" id="rpTo" aria-label="Replay end">
     <label title="Starting amount, split 50/50 between Tom and Eddie">€<input type="number" id="rpEur" value="6000" min="100" step="500" style="width:72px" aria-label="Starting amount in euros"></label>
@@ -365,15 +365,17 @@ function buildAgents(){
 function labAgents(){  // Lab universe: each experiment on its own simulated ledger
   return Object.entries(S.lab||{}).map(([k,v],i)=>{ const R=v.rows, z=R[R.length-1], p=R[R.length-2];
     return {id:'lab_'+k, name:v.name, kind:'lab', idx:i, color:v.color, mode:z&&z.note?'trade':'rest', label:'UNPROVEN · SIMULATED',
-      line:v.what, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-z.add:0, total:z?z.equity-z.put_in:0, rows:R, hist:((S.labHist||{})[k]||{}).summary, histRows:((S.labHist||{})[k]||{}).rows||[]}; });
+      line:v.what, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-(z.add||0):0, total:z?z.equity-z.put_in:0, rows:R, hist:S.book==='replay'?null:((S.labHist||{})[k]||{}).summary, histRows:((S.labHist||{})[k]||{}).rows||[]}; });
 }
 function labBody(a){
   const R=a.rows, h=a.hist, E=v=>'€'+Math.round(v).toLocaleString(), P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%';
-  return `<div class="pnl ${cls(a.total)}">${money(a.total)}</div><div class="note">Since ${R.length?esc(R[0].day):'2026-12-11'} · €6,000 + €100 a month · simulated, no orders</div>
+  const sim=S.book==='replay', E0=R.length?R[0].put_in:6000;
+  return `<div class="pnl ${cls(a.total)}">${money(a.total)}</div><div class="note">${sim?'Simulated':'Live on paper'} ${R.length?esc(R[0].day):'2026-12-11'} → ${R.length?esc(R[R.length-1].day):''} · started with €${Math.round(E0).toLocaleString()} · no orders</div>
     ${lines(R.map(r=>[r.equity,r.put_in]),[a.color,'var(--faint)'])}
+    <div class="legend" style="margin-top:2px"><span><i style="background:${a.color}"></i>what it's worth</span><span><i style="background:var(--faint)"></i>money put in</span></div>
     <div class="line">${esc(a.what)}${R.length&&R[R.length-1].note?` · last: ${esc(R[R.length-1].note)}`:''}</div>
     <div class="line" style="border-color:rgba(255,190,61,.4)"><b>UNPROVEN.</b> ${esc(a.note)}</div>
-    ${h?`<div class="note" style="margin-top:8px">Same rules replayed ${esc(h.start)} → ${esc(h.end)} with €6,000 + €100 a month: ${E(h.final)} from ${E(h.put_in)} put in, ${P(h.cagr)}/yr, worst drop ${P(-h.dd)}. The past looks better than the future will.</div>`:''}
+    ${h?`<div class="note" style="margin-top:8px">For reference, the full backtest ${esc(h.start)} → ${esc(h.end)} with €6,000 + €100 a month: ${E(h.final)} from ${E(h.put_in)} put in, ${P(h.cagr)}/yr, worst drop ${P(-h.dd)}. The past looks better than the future will.</div>`:''}
     <div class="note">Paper only. It gets real money only after months of proving itself live.</div>`;
 }
 function render(){
@@ -390,7 +392,7 @@ function render(){
   const RZ = S.ibs && S.ibs.length && S.ibs[S.ibs.length-1].mix!=null ? S.ibs[S.ibs.length-1] : null;
   const LAB = !!S.lab, floor = LAB ? HQ.agents.reduce((k,a)=>k+a.total,0) : RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
   const LIVE=S.book==='live';
-  $('#heroLabel').textContent=LIVE?'Live universe · real money':LAB&&S.book==='replay'?`Simulated · ${esc(S.lab[RP.bot].name)} · ${S.day}`:LAB?`Lab universe · ${HQ.agents.length} unproven experiments · simulated`:rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
+  $('#heroLabel').textContent=LIVE?'Live universe · real money':LAB&&S.book==='replay'?`Simulated · ${RP.all?'all bots':esc(S.lab[RP.bot].name)} · ${S.day}`:LAB?`Lab universe · ${HQ.agents.length} unproven experiments · simulated`:rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
   $('#heroNote').textContent=LIVE?'No live bots yet. Planned around June 2027, only for bots that proved themselves on paper.':LAB?'Each starts with €6,000 + €100 a month on its own ledger. Separate from Tom & Eddie; no orders anywhere.':RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':'Waiting for the first daily update (21:50 NL).';
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
@@ -649,7 +651,16 @@ document.addEventListener('click',e=>{
 const RP={rows:[],sum:null,trades:[],closed:{},i:0,timer:null};
 async function rpLoad(){
   rpPlay(false); $('#rpGo').textContent='… loading';
-  RP.bot=$('#rpBot').value; RP.lab=null;
+  RP.bot=$('#rpBot').value; RP.lab=null; RP.all=null;
+  const Q=`start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}&eur=${+$('#rpEur').value||6000}&month=${+$('#rpMonth').value||0}`;
+  if(RP.bot==='all') try{
+    const [L,T]=await Promise.all([getJSON('api/lab?slim=1&'+Q), getJSON('api/replay?'+Q)]);
+    RP.all={te:{name:'Tom & Eddie', color:'#f4f2ed', what:'Tom (IBS + DAX Tuesday) and Eddie (S&P 500), 50/50', note:'The plan running on IBKR paper.',
+      rows:T.rows.map(r=>({day:r.day, equity:r.mix, put_in:r.start, add:0, note:''})), summary:{put_in:T.summary.put_in, final:T.summary.mix_final, profit:T.summary.mix_final-T.summary.put_in, cagr:T.summary.mix_cagr, dd:T.summary.mix_dd}}, ...L};
+    RP.rows=RP.all.te.rows; RP.sum=null; RP.trades=[]; RP.closed={}; RP.i=1;
+    const c=document.querySelector('[data-tab=chart]'); if(c) c.click();  // the big chart: one line per bot
+    rpShow(); rpPlay(true); return;
+  }catch(e){ $('#rpGo').textContent='▶ Play'; return react('__ibs','loss','Simulation failed: pick two dates with data'); }
   if(RP.bot!=='te') try{ const q=`start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}&eur=${+$('#rpEur').value||6000}&month=${+$('#rpMonth').value||0}&only=${RP.bot}`;
     const j=await getJSON('api/lab?'+q), v=j[RP.bot]; if(!v||v.rows.length<2) throw 0;
     RP.lab=v; RP.rows=v.rows; RP.sum=v.summary; RP.trades=[]; RP.closed={}; RP.i=1; rpShow(); rpPlay(true); return;
@@ -661,6 +672,8 @@ async function rpLoad(){
   }catch(e){ $('#rpGo').textContent='▶ Play'; react('__ibs','loss','Replay failed: pick two dates between 2000 and now'); }
 }
 function rpShow(){
+  if(RP.all){ const d=RP.rows[RP.i-1].day; S.ibs=null; S.lab=Object.fromEntries(Object.entries(RP.all).map(([k,v])=>[k,{...v, rows:v.rows.filter(r=>r.day<=d)}]).filter(([k,v])=>v.rows.length));
+    S.day=d; S.month=d.slice(0,7); S.data.days=[d]; return render(); }
   if(RP.lab){ const r=RP.rows.slice(0,RP.i), z=r[r.length-1]; S.ibs=null; S.lab={[RP.bot]:{...RP.lab, rows:r}}; S.day=z.day; S.month=z.day.slice(0,7); S.data.days=[z.day]; return render(); }
   S.lab=null; S.ibs=RP.rows.slice(0,RP.i); const z=S.ibs[S.ibs.length-1]; S.day=z.day; S.month=z.day.slice(0,7); S.data.days=[z.day]; render();
 }
@@ -676,6 +689,11 @@ function rpPlay(on){
   $('#rpGo').textContent = on?'❚❚ Pause' : RP.rows.length && RP.i<RP.rows.length ? '▶ Resume' : '▶ Play';
 }
 function rpTruth(){
+  if(RP.all){ const P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%', E=v=>'€'+Math.round(v).toLocaleString(), done=RP.i>=RP.rows.length;
+    return `<div class="k" style="color:var(--warn)">Simulated · all bots, each on its own money</div><p>Each bot gets ${E(+$('#rpEur').value||6000)} at the start and ${E(+$('#rpMonth').value||0)} a month. Lab bots are UNPROVEN. Bitcoin and Ether start in Aug 2017 (no data before).</p>`
+      +`<table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">Put in</th><th style="text-align:right">Worth</th><th style="text-align:right">/yr</th><th style="text-align:right">Worst drop</th></tr>`
+      +Object.values(S.lab||{}).map(v=>{ const z=v.rows[v.rows.length-1], s=done?v.summary:null; return `<tr><td><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${v.color}"></i> ${esc(v.name)}</td><td class="num" style="text-align:right">${E(z.put_in)}</td><td class="num" style="text-align:right">${E(z.equity)}</td><td class="num" style="text-align:right">${s?P(s.cagr):'…'}</td><td class="num" style="text-align:right">${s?P(-s.dd):'…'}</td></tr>`; }).join('')
+      +`</table><p class="note">/yr: deposits left out. The past looks better than the future will.</p>`; }
   if(RP.lab){ const s=RP.sum, P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%', E=v=>'€'+Math.round(v).toLocaleString(), z=RP.rows[RP.i-1];
     return `<div class="k" style="color:var(--warn)">Simulated · ${esc(RP.lab.name)} · UNPROVEN</div><p>${esc(RP.lab.what)}. ${E(+$('#rpEur').value||6000)} at the start, then ${E(+$('#rpMonth').value||0)} every month, fixed fees per order.</p>`
       +(RP.i<RP.rows.length?`<p class="num">${esc(z.day)} · worth ${E(z.equity)} from ${E(z.put_in)} put in</p>`
