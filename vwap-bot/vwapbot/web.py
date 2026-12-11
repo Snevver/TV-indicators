@@ -128,7 +128,8 @@ def _now_row(state, rows) -> list:
     hv = hb["cash"] + hb["qty"] * sx
     return [dict(last, day=today, live=True, equity=tom, mix_b=tom, mix_h=round(hv, 2), mix=round(tom + hv, 2),
                  b_in=bk["in"], h_in=hb["in"], start=bk.get("dep", 6000.0), hold_qty=hb["qty"], orders=[], open=open_,
-                 fees_eur=round(bk["fees"], 2), spy=last.get("spy", 0), ibs=last.get("ibs", {}), held=last.get("held", []))]
+                 fees_eur=round(bk["fees"], 2), realized=round(bk.get("realized", 0), 2),
+                 open_fees=round(sum(bk.get("entry_fee", {}).values()) + ((bk.get("tt") or {}).get("fee", 0)), 2), spy=last.get("spy", 0), ibs=last.get("ibs", {}), held=last.get("held", []))]
 
 
 def serve(state: Path, host: str = "127.0.0.1", port: int = 6770):

@@ -261,6 +261,7 @@ def tt_step(book_f: Path) -> list[str]:
             post(f"Tuesday Tom sold the DAX: {'+' if pnl >= 0 else '-'}€{abs(pnl):,.2f}", "Turnaround Tuesday exit (Wednesday 17:25).",
                  GREEN if pnl >= 0 else RED, [("Bought", f"€{t0.get('px', 0):,.2f}"), ("Sold", f"€{p:,.2f}"), ("Units", -q)])
             if q == -have:
+                bk["realized"] = bk.get("realized", 0) + pnl - t0.get("fee", 0)  # profit counts on the day he sells, both fees in
                 bk["tt"] = None
         elif not have and today.dayofweek == 0 and tt_signal(dax):
             qty = math.floor(bk["equity"] / px)
@@ -268,7 +269,7 @@ def tt_step(book_f: Path) -> list[str]:
             if qty:
                 q, p, fee = trade(ib, c, qty, f"tt:{today.date()}")
                 bk["cash"] -= q * p + fee; bk["fees"] += fee
-                bk["tt"] = {"day": str(today.date()), "qty": q, "px": p}
+                bk["tt"] = {"day": str(today.date()), "qty": q, "px": p, "fee": fee}
                 done.append(f"BUY {q} DAX")
                 post(f"Tuesday Tom bought the DAX (€{q * p:,.0f})", f"Monday close: DAX {dax[-1]:,.0f} below its 40-day average "
                      f"{sum(dax[-TT_MA:]) / TT_MA:,.0f}. Sells Wednesday 17:25.", GREY, [("EXS1 price", f"€{p:,.2f}"), ("Units", q), ("Fee", f"€{fee:,.2f}")])
@@ -337,11 +338,12 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
                         orders.append(f"{'SELL' if q < 0 else 'BUY'} {abs(q)} {s}")
                         ent = bk.setdefault("entry", {})
                         if q > 0 and pos[s] == q:
-                            ent[s] = p; age[s] = 0
+                            ent[s] = p; age[s] = 0; bk.setdefault("entry_fee", {})[s] = fee / fx
                             post(f"Tuesday Tom bought {q} {s} (${q * p:,.0f})", f"IBS {val[s]:.2f}: {s} closed in the bottom 10% of its day range.",
                                  GREY, [("Price", f"${p:,.2f}"), ("Fee", f"${fee:,.2f}")])
                         elif q < 0 and pos[s] == 0:
                             pnl = (p - ent.pop(s, p)) * -q / fx - fee / fx
+                            bk["realized"] = bk.get("realized", 0) + pnl - bk.get("entry_fee", {}).pop(s, 0)  # booked on the sell day
                             post(f"Tuesday Tom sold {-q} {s}: {'+' if pnl >= 0 else '-'}€{abs(pnl):,.2f}", f"IBS {val[s]:.2f}: closed in the top half of its day range." if val[s] > HI else f"Held {age.get(s, MAXDAYS)} days: time exit.",
                                  GREEN if pnl >= 0 else RED, [("Price", f"${p:,.2f}"), ("Fee", f"${fee:,.2f}")])
                         if pos[s] == 0: age.pop(s, None)
@@ -354,7 +356,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
     if orders == pre:  # nothing traded at 21:50 (earlier SXR8/DAX fills already got their own post)
         post(f"{today}: no trades today", f"IBS: " + ", ".join(f"{s} {'?' if v is None else f'{v:.2f}'}" for s, v in val.items())
              + f". Holding: {', '.join(held + (['DAX'] if pos['DAX'] else [])) or 'cash'}. Total €{bk['equity'] + hold_v:,.0f} (put in €{bk.get('dep', 2 * START_EUR):,.0f}).", GREY)
-    row = {"day": str(today), "equity": bk["equity"], "spy": px["SPY"], "ibs": val, "rng": {s: round(v, 4) for s, v in rng.items() if v is not None}, "start": bk.get("dep", 2 * START_EUR),
+    row = {"day": str(today), "equity": bk["equity"], "realized": round(bk.get("realized", 0), 2), "spy": px["SPY"], "ibs": val, "rng": {s: round(v, 4) for s, v in rng.items() if v is not None}, "start": bk.get("dep", 2 * START_EUR),
            "mix_b": bk["equity"], "mix_h": round(hold_v, 2), "mix": round(bk["equity"] + hold_v, 2), "b_in": round(bk["in"], 2), "h_in": round(hb["in"], 2),
            "hold_qty": hb["qty"], "hold_fees": round(hb["fees"], 2),
            "held": held + (["DAX"] if pos["DAX"] else []), "qty": {s: q for s, q in pos.items() if q},
