@@ -65,8 +65,9 @@ def make_handler(state: Path):
             if u.path == "/api/lab":  # Lab universe: UNPROVEN simulated ledgers (live from 2026-12-11, or any history range)
                 from . import lab
                 try:
-                    return self._json(lab.run(state, q.get("start", lab.LAB_START), q.get("end", "2030-01-01"),
-                                              min(max(float(q.get("eur", lab.START_EUR)), 100), 1e7), min(max(float(q.get("month", lab.MONTHLY)), 0), 1e6), q.get("slim") == "1"))
+                    out = lab.run(state, q.get("start", lab.LAB_START), q.get("end", "2030-01-01"),
+                                              min(max(float(q.get("eur", lab.START_EUR)), 100), 1e7), min(max(float(q.get("month", lab.MONTHLY)), 0), 1e6), q.get("slim") == "1")
+                    return self._json({k: v for k, v in out.items() if q.get("only") in (None, k)})
                 except (ValueError, FileNotFoundError) as e:
                     return self._json({"error": str(e)}, 400)
             if u.path in ("/", "/hq", "/index.html", "/lab"):

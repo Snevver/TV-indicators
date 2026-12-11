@@ -175,6 +175,7 @@ body[data-style=space] .hint{color:var(--faint);opacity:.7}
   <div class="seg" id="book"></div>
   <div class="seg" id="rp" style="display:none;align-items:center;gap:4px" title="Simulated: the IBS rules replayed on past prices, not the paper account">
     <b style="padding:0 6px;color:var(--warn)">SIMULATED</b>
+    <select id="rpBot" aria-label="Bot to simulate"><option value="te">Tom &amp; Eddie</option><option value="goldie">Goldie (lab)</option><option value="yen">Yen (lab)</option><option value="tom2">Tom 2 (lab)</option><option value="dax">Dax (lab)</option><option value="btc">Satoshi (lab)</option><option value="eth">Vitalik (lab)</option></select>
     <input type="date" id="rpFrom" value="2020-01-02" min="2000-01-03" aria-label="Replay start">
     <span>→</span><input type="date" id="rpTo" aria-label="Replay end">
     <label title="Starting amount, split 50/50 between Tom and Eddie">€<input type="number" id="rpEur" value="6000" min="100" step="500" style="width:72px" aria-label="Starting amount in euros"></label>
@@ -256,7 +257,7 @@ setInterval(tickClock,1000); tickClock();
 
 async function getJSON(u){ const r=await fetch(u); if(!r.ok) throw new Error(u+' '+r.status); return r.json(); }
 async function load(){
-  if(S.book==='replay'){ $('#rp').style.display='inline-flex'; S.data={bots:[],trades:[],days:[],status:{}}; S.bars=[]; S.range='All';
+  if(S.book==='replay'){ $('#rp').style.display='inline-flex'; S.lab=null; S.data={bots:[],trades:[],days:[],status:{}}; S.bars=[]; S.range='All';
     if(RP.rows.length) return rpShow(); S.ibs=[]; S.day=new Date().toISOString().slice(0,10); return render(); }
   $('#rp').style.display='none'; rpPlay(false); S.lab=null;
   if(S.book==='live'){ S.data={bots:[],trades:[],days:[],status:{}}; S.ibs=null; S.bars=[]; S.day=S.day||new Date().toISOString().slice(0,10); S.month=S.month||S.day.slice(0,7); return render(); }
@@ -320,7 +321,7 @@ function react(id, kind, msg){
 // ---------- turn bots into agents (what the 3D scene draws)
 function buildAgents(){
   const D=S.data, now=Date.now()/1000, n=ny(), out=[];
-  if(S.book==='lab') return labAgents();
+  if(S.lab) return labAgents();
   D.bots.forEach((b,i)=>{
     const st=(D.status||{})[b.name]||{}, mine=D.trades.filter(t=>t.bot===b.name), today=mine.filter(t=>t.day===S.day);
     let mode='scan', label='SCANNING';
@@ -378,7 +379,7 @@ function labBody(a){
 function render(){
   const D=S.data;
   $('#range').innerHTML=['Day','Week','Month','All'].map(r=>`<button class="${r===S.range?'on':''}" data-r="${r}">${r}</button>`).join('');
-  $('#book').innerHTML=['paper','replay','lab','live'].map(b=>`<button class="${b===S.book?'on':''}" data-b="${b}">${{paper:'Paper',replay:'Replay',lab:'Lab',live:'Live'}[b]}</button>`).join('');
+  $('#book').innerHTML=['live','paper','lab','replay'].map(b=>`<button class="${b===S.book?'on':''}" data-b="${b}">${{paper:'Paper',replay:'Simulate',lab:'Lab',live:'Live'}[b]}</button>`).join('');
   $('#liteBtn').classList.toggle('on',HQ.lite);
   const dd=new Date(S.day+'T12:00:00');
   $('#dayLabel').textContent=dd.toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric',year:'2-digit'});
@@ -387,9 +388,9 @@ function render(){
   if(!S.sel || !HQ.agents.find(a=>a.id===S.sel)) S.sel=(HQ.agents[0]||{}).id;
   const ibsA = HQ.agents.find(a=>a.kind==='ibs');
   const RZ = S.ibs && S.ibs.length && S.ibs[S.ibs.length-1].mix!=null ? S.ibs[S.ibs.length-1] : null;
-  const LAB = S.book==='lab', floor = LAB ? HQ.agents.reduce((k,a)=>k+a.total,0) : RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
+  const LAB = !!S.lab, floor = LAB ? HQ.agents.reduce((k,a)=>k+a.total,0) : RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
   const LIVE=S.book==='live';
-  $('#heroLabel').textContent=LIVE?'Live universe · real money':LAB?`Lab universe · ${HQ.agents.length} unproven experiments · simulated`:rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
+  $('#heroLabel').textContent=LIVE?'Live universe · real money':LAB&&S.book==='replay'?`Simulated · ${esc(S.lab[RP.bot].name)} · ${S.day}`:LAB?`Lab universe · ${HQ.agents.length} unproven experiments · simulated`:rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
   $('#heroNote').textContent=LIVE?'No live bots yet. Planned around June 2027, only for bots that proved themselves on paper.':LAB?'Each starts with €6,000 + €100 a month on its own ledger. Separate from Tom & Eddie; no orders anywhere.':RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':'Waiting for the first daily update (21:50 NL).';
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
@@ -409,13 +410,13 @@ function render(){
   if(S.book==='backtest' && R) tr+=`<p>Search: <b>${R.trials_total.toLocaleString()}</b> combinations on ${esc(R.history)}, holdout from ${esc(R.holdout_from)}. <b>${R.passed}</b> passed every check.</p>`;
   if(S.book==='backtest') tr+=`<p class="note">Backtest option prices are modelled (flat volatility, spread, fees). Real fills differ.</p>`;
   if(S.book==='replay') tr=rpTruth();
-  if(LIVE) tr=`<div class="k" style="color:var(--warn)">Live · empty</div><p>Nothing trades real money yet. When a bot has earned it on paper, it moves here, on your real IBKR account, with its own limits.</p>`;
-  if(LAB) tr=`<div class="k" style="color:var(--warn)">Lab · unproven</div><p>These are near-misses from the research: some evidence, not enough proof. They run here on paper so we see how they do on days nobody has seen yet. Total of all lab ledgers: <b class="num">${money(floor)}</b>.</p>`;
+  else if(LIVE) tr=`<div class="k" style="color:var(--warn)">Live · empty</div><p>Nothing trades real money yet. When a bot has earned it on paper, it moves here, on your real IBKR account, with its own limits.</p>`;
+  else if(LAB) tr=`<div class="k" style="color:var(--warn)">Lab · unproven</div><p>These are near-misses from the research: some evidence, not enough proof. They run here on paper so we see how they do on days nobody has seen yet. Total of all lab ledgers: <b class="num">${money(floor)}</b>.</p>`;
   tr+=`<p class="note">The agents are a picture of what the bots are doing. They don't make decisions; the rules do.</p>`;
   $('#truth').innerHTML=tr;
   HQ.floor=floor;
   renderDossier(ts); renderTrades(ts); renderCalendar(); renderChart(); renderPods();
-  window.dispatchEvent(new CustomEvent('hq:data',{detail:{agents:HQ.agents, floor, sel:S.sel}}));
+  window.dispatchEvent(new CustomEvent('hq:data',{detail:{agents:HQ.agents, floor:LAB||LIVE?null:floor, sel:S.sel}}));
 }
 
 function renderPods(){
@@ -648,6 +649,11 @@ document.addEventListener('click',e=>{
 const RP={rows:[],sum:null,trades:[],closed:{},i:0,timer:null};
 async function rpLoad(){
   rpPlay(false); $('#rpGo').textContent='… loading';
+  RP.bot=$('#rpBot').value; RP.lab=null;
+  if(RP.bot!=='te') try{ const q=`start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}&eur=${+$('#rpEur').value||6000}&month=${+$('#rpMonth').value||0}&only=${RP.bot}`;
+    const j=await getJSON('api/lab?'+q), v=j[RP.bot]; if(!v||v.rows.length<2) throw 0;
+    RP.lab=v; RP.rows=v.rows; RP.sum=v.summary; RP.trades=[]; RP.closed={}; RP.i=1; rpShow(); rpPlay(true); return;
+  }catch(e){ $('#rpGo').textContent='▶ Play'; return react('__ibs','loss','Simulation failed: pick two dates with data'); }
   try{ const j=await getJSON(`api/replay?start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}&eur=${+$('#rpEur').value||6000}&month=${+$('#rpMonth').value||0}`);
     RP.rows=j.rows; RP.sum=j.summary; RP.trades=j.trades; RP.i=1; RP.closed={}; j.trades.forEach(t=>(RP.closed[t.exit]=RP.closed[t.exit]||[]).push(t));
     $('#rpFrom').min=j.range[0]; $('#rpFrom').max=$('#rpTo').max=j.range[1]; if(!$('#rpTo').value) $('#rpTo').value=j.range[1];
@@ -655,10 +661,12 @@ async function rpLoad(){
   }catch(e){ $('#rpGo').textContent='▶ Play'; react('__ibs','loss','Replay failed: pick two dates between 2000 and now'); }
 }
 function rpShow(){
-  S.ibs=RP.rows.slice(0,RP.i); const z=S.ibs[S.ibs.length-1]; S.day=z.day; S.month=z.day.slice(0,7); S.data.days=[z.day]; render();
+  if(RP.lab){ const r=RP.rows.slice(0,RP.i), z=r[r.length-1]; S.ibs=null; S.lab={[RP.bot]:{...RP.lab, rows:r}}; S.day=z.day; S.month=z.day.slice(0,7); S.data.days=[z.day]; return render(); }
+  S.lab=null; S.ibs=RP.rows.slice(0,RP.i); const z=S.ibs[S.ibs.length-1]; S.day=z.day; S.month=z.day.slice(0,7); S.data.days=[z.day]; render();
 }
 function rpTick(){
   const from=RP.i; RP.i=Math.min(RP.rows.length, RP.i+Math.max(1,Math.round(+$('#rpSpeed').value/5)));
+  if(RP.lab) for(let j=RP.i-1;j>=from;j--){ const n=RP.rows[j].note; if(n){ react('lab_'+RP.bot, /\+/.test(n)||/^BUY/.test(n)?'win':'loss', `${RP.rows[j].day} · ${n}`); break; } }
   for(let j=RP.i-1;j>=from;j--){ const c=RP.closed[RP.rows[j].day]; if(c){ const r=c.reduce((a,t)=>a+t.ret,0);
     react('__ibs', r>0?'win':'loss', `${RP.rows[j].day} · sold ${c.map(t=>`${t.ticker} ${(t.ret*100).toFixed(1)}%`).join(', ')}`); break; } }
   rpShow(); if(RP.i>=RP.rows.length) rpPlay(false);
@@ -668,6 +676,11 @@ function rpPlay(on){
   $('#rpGo').textContent = on?'❚❚ Pause' : RP.rows.length && RP.i<RP.rows.length ? '▶ Resume' : '▶ Play';
 }
 function rpTruth(){
+  if(RP.lab){ const s=RP.sum, P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%', E=v=>'€'+Math.round(v).toLocaleString(), z=RP.rows[RP.i-1];
+    return `<div class="k" style="color:var(--warn)">Simulated · ${esc(RP.lab.name)} · UNPROVEN</div><p>${esc(RP.lab.what)}. ${E(+$('#rpEur').value||6000)} at the start, then ${E(+$('#rpMonth').value||0)} every month, fixed fees per order.</p>`
+      +(RP.i<RP.rows.length?`<p class="num">${esc(z.day)} · worth ${E(z.equity)} from ${E(z.put_in)} put in</p>`
+      :`<p>Put in <b>${E(s.put_in)}</b>, worth <b>${E(s.final)}</b> (${E(s.profit)} profit), <b>${P(s.cagr)}</b>/yr, worst drop <b>${P(-s.dd)}</b>.</p>`)
+      +`<p class="note">${esc(RP.lab.note)}</p>`; }
   const s=RP.sum, P=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%', E=v=>'€'+Math.round(v).toLocaleString();
   let h=`<div class="k" style="color:var(--warn)">Simulated replay · your plan</div><p>Not the paper account. ${E((+$('#rpEur').value||6000)/2)} for Tuesday Tom (IBS on 5 US ETFs + DAX Tuesday) and ${E((+$('#rpEur').value||6000)/2)} for Steady Eddie (S&P 500 with dividends, in euros, whole SXR8 shares), then ${E((+$('#rpMonth').value||0)/2)} + ${E((+$('#rpMonth').value||0)/2)} every month, back to 50/50 every January. Decisions use only prices up to that day's close. Real costs for this account size: $1 per US order + spread + financing, €3 per DAX order, €3 per SXR8 purchase; no interest on idle cash. The comparison lines get the same deposits.</p>`;
   if(!s) return h+`<p>Pick a start and end date, then press Play.</p>`;
@@ -682,7 +695,7 @@ function rpTruth(){
     <p class="note">The rules were found on this same history, so the past looks better than the future will. No taxes.</p>`;
 }
 $('#rpGo').onclick=()=>RP.timer?rpPlay(false):(RP.rows.length&&RP.i<RP.rows.length?rpPlay(true):rpLoad());
-['rpFrom','rpTo','rpEur','rpMonth'].forEach(id=>$('#'+id).onchange=()=>{rpPlay(false);RP.rows=[];RP.sum=null;$('#rpGo').textContent='▶ Play'});
+['rpBot','rpFrom','rpTo','rpEur','rpMonth'].forEach(id=>$('#'+id).onchange=()=>{rpPlay(false);RP.rows=[];RP.sum=null;$('#rpGo').textContent='▶ Play'});
 document.addEventListener('toggle',e=>{if(e.target.id==='ctlBox')S.ctlOpen=e.target.open},true);
 document.addEventListener('change',e=>{const k=e.target.dataset.num;if(!k)return;let v=+e.target.value;if(e.target.dataset.unit==='%')v=v/100;setBot({[k]:v})});
 document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return;
@@ -961,11 +974,10 @@ class Agent {
         x.font=`400 26px ${MONO}`; x.fillStyle=GREY; x.textAlign='right'; x.fillText(`EDDIE ${money(d.total)}`, R, 82); x.textAlign='left';
       } else { x.font=`800 120px ${SANS}`; x.fillText(money(d.total), 48, 160); }
     } else if(d.kind==='lab'){
-      const live=(d.rows||[]).length>=5, R=live?d.rows:(d.histRows||[]), ys=R.map(r=>r.equity-r.put_in);  // few live days yet: show the backtest line
-      x.fillText(`${(d.what||'').toUpperCase()} · UNPROVEN`, 48, 40);
-      x.font=`800 84px ${SANS}`; x.fillStyle=d.total<0?RED:INK; x.fillText(money(d.total)+' live', 48, 90);
-      x.font=`600 34px ${SANS}`; x.fillStyle=LIGHT; x.fillText(live?'PROFIT SINCE START':R.length?`BACKTEST ${R[0].day.slice(0,4)}–NOW: ${money(ys[ys.length-1])} (SIMULATED)`:'LOADING HISTORY…', 48, 200);
-      if(ys.length>1){ const top=230, bot=h-40, L=48, Rr=w-48, lo=Math.min(0,...ys), hi=Math.max(0,...ys), pad=(hi-lo)*.1||1, X=i=>L+i/(ys.length-1)*(Rr-L), Y=v=>top+(hi+pad-v)/(hi-lo+2*pad)*(bot-top);
+      const R=d.rows||[], ys=[0,...R.map(r=>r.equity-r.put_in)];  // its own profit/loss, starting at 0
+      x.fillText(`PROFIT / LOSS SINCE ${R.length?R[0].day:''} · UNPROVEN`, 48, 40);
+      x.font=`800 110px ${SANS}`; x.fillStyle=d.total<0?RED:INK; x.fillText(money(d.total), 48, 90);
+      if(ys.length>1){ const top=230, bot=h-50, L=48, Rr=w-48, lo=Math.min(0,...ys), hi=Math.max(0,...ys), pad=(hi-lo)*.1||1, X=i=>L+i/(ys.length-1)*(Rr-L), Y=v=>top+(hi+pad-v)/(hi-lo+2*pad)*(bot-top);
         x.strokeStyle=LIGHT; x.lineWidth=2; x.beginPath(); x.moveTo(L,Y(0)); x.lineTo(Rr,Y(0)); x.stroke();
         x.beginPath(); ys.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v))); x.strokeStyle=INK; x.lineWidth=6; x.stroke(); }
     } else {
@@ -1036,6 +1048,7 @@ const cube=mesh(new THREE.BoxGeometry(.62,.62,.62), BODY, coreG, [0,1.55,0]); cu
 const floorLetter=board(2.9,1.29,900,400,{transparent:true}); floorLetter.position.set(0,7.25,WALLZ+.01); scene.add(floorLetter);
 function drawFloor(v){
   const {x,c,tex}=floorLetter.userData.t; x.clearRect(0,0,c.width,c.height); x.textAlign='center';
+  if(v==null){ tex.needsUpdate=true; return; }  // Lab / Live: nothing on the black hole
   x.font=`400 36px ${MONO}`; x.fillStyle=WALLGREY; x.fillText(rangeLabel().toUpperCase(), c.width/2, 60);
   x.font=`800 170px ${SANS}`; x.letterSpacing='-6px'; x.fillStyle=v<0?RED:WALLINK; x.fillText(money(v), c.width/2, 250); x.letterSpacing='0px';
   tex.needsUpdate=true;
