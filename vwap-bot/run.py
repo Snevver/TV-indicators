@@ -3,6 +3,7 @@
 
   python run.py combo                    # the bot: IBS + DAX Tuesday (Tom) and SXR8 (Eddie)
   python run.py web --host 0.0.0.0       # space dashboard on :6770 (LAN only!)
+  python run.py lab                      # Lab universe: fetch yesterday's prices (systemd timer, daily)
 """
 from __future__ import annotations
 
@@ -29,12 +30,15 @@ def main():
     load_env()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("combo")
+    sub.add_parser("combo"); sub.add_parser("lab")
     p = sub.add_parser("web"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=6770)
     a = ap.parse_args()
     if a.cmd == "combo":
         from vwapbot.combo import run_combo
         run_combo(STATE / "ibs.json", STATE / "combo_book.json")
+    elif a.cmd == "lab":
+        from vwapbot import lab
+        lab.update(STATE)
     else:
         from vwapbot.web import serve
         serve(STATE, a.host, a.port)

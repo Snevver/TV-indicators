@@ -1,0 +1,10 @@
+[Unit]
+Description=Lab universe daily price update (06:30 local, after US, gold, crypto and USD/JPY days end)
+
+[Timer]
+OnCalendar=*-*-* 06:30:00
+OnBootSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

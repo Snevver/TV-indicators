@@ -1,0 +1,7 @@
+[Unit]
+Description=Lab universe: fetch yesterday's prices for the UNPROVEN simulated agents (no orders)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/tv-indicators/vwap-bot
+ExecStart=%h/.venvs/vwap-bot/bin/python run.py lab

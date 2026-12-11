@@ -62,7 +62,14 @@ def make_handler(state: Path):
                     return self._json(replay.run(q.get("start", "2020-01-01"), q.get("end", "2030-01-01"), start_eur=min(max(float(q.get("eur", 6000)), 100), 1e7), monthly=min(max(float(q.get("month", 100)), 0), 1e6)))
                 except (ValueError, FileNotFoundError) as e:
                     return self._json({"error": str(e)}, 400)
-            if u.path in ("/", "/hq", "/index.html"):
+            if u.path == "/api/lab":  # Lab universe: UNPROVEN simulated ledgers (live from 2026-12-11, or any history range)
+                from . import lab
+                try:
+                    return self._json(lab.run(state, q.get("start", lab.LAB_START), q.get("end", "2030-01-01"),
+                                              min(max(float(q.get("eur", lab.START_EUR)), 100), 1e7), min(max(float(q.get("month", lab.MONTHLY)), 0), 1e6)))
+                except (ValueError, FileNotFoundError) as e:
+                    return self._json({"error": str(e)}, 400)
+            if u.path in ("/", "/hq", "/index.html", "/lab"):
                 return self._file(WEB / "hq.html")
             if u.path.startswith(("/vendor/", "/fonts/")):
                 f = (WEB / u.path.lstrip("/")).resolve()
