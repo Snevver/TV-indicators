@@ -280,7 +280,16 @@ def _run(state: str, stamp: float, start, end, start_eur, monthly, slim) -> dict
         L = ledger(R[k], start, end, start_eur, monthly)
         if not L["rows"]:  # nothing traded yet since the start: just the money put in
             L = {"rows": [{"day": start, "equity": start_eur, "put_in": start_eur, "add": 0.0, "note": ""}], "summary": {}}
-        out[k] = {"name": name, "color": col, "what": what, "note": note, **L}
+        h = R[k].loc[:pd.Timestamp(end)]
+        t = h[h.note.astype(str) != ""].tail(1)
+        if k == "yen":
+            status = f"Trades every weekday: range 02:00-05:00 NL, trades 05:00-17:00 NL; a day counts once it ends. Prices up to {h.index[-1].date()}."
+        elif len(t):
+            d, n = str(t.index[-1].date()), str(t.note.iloc[-1])
+            status = (f"In a trade since {d}: {n}." if ("BUY" in n or "half" in n) else f"No position since {d} ({n}), waiting for its signal.") + f" Prices up to {h.index[-1].date()}."
+        else:
+            status = "No signal yet."
+        out[k] = {"status": status, "name": name, "color": col, "what": what, "note": note, **L}
         if slim:  # charts only: weekly points, no notes (1.7 MB -> ~60 kB)
             r = out[k]["rows"]
             out[k]["rows"] = [{"day": x["day"], "equity": x["equity"], "put_in": x["put_in"]} for x in r[::5] + r[-1:]]

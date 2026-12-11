@@ -1,8 +1,10 @@
 [Unit]
-Description=Lab universe daily price update (06:30 local, after US, gold, crypto and USD/JPY days end)
+Description=Lab universe price update (06:30, 12:00, 23:15 local, after US, gold, crypto and USD/JPY days end)
 
 [Timer]
 OnCalendar=*-*-* 06:30:00
+OnCalendar=*-*-* 12:00:00
+OnCalendar=*-*-* 23:15:00
 OnBootSec=5min
 Persistent=true
 

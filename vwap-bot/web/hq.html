@@ -365,7 +365,7 @@ function buildAgents(){
 function labAgents(){  // Lab universe: each experiment on its own simulated ledger
   return Object.entries(S.lab||{}).map(([k,v],i)=>{ const R=v.rows, z=R[R.length-1], p=R[R.length-2];
     return {id:'lab_'+k, name:v.name, kind:'lab', idx:i, color:v.color, mode:z&&z.note?'trade':'rest', label:'UNPROVEN · SIMULATED',
-      line:v.what, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-(z.add||0):0, total:z?z.equity-z.put_in:0, rows:R, hist:S.book==='replay'?null:((S.labHist||{})[k]||{}).summary, histRows:((S.labHist||{})[k]||{}).rows||[]}; });
+      line:v.status||v.what, status:v.status, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-(z.add||0):0, total:z?z.equity-z.put_in:0, rows:R, hist:S.book==='replay'?null:((S.labHist||{})[k]||{}).summary, histRows:((S.labHist||{})[k]||{}).rows||[]}; });
 }
 function labBody(a){
   const R=a.rows, h=a.hist, E=v=>'€'+Math.round(v).toLocaleString(), P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%';
@@ -374,6 +374,7 @@ function labBody(a){
     ${lines(R.map(r=>[r.equity,r.put_in]),[a.color,'var(--faint)'])}
     <div class="legend" style="margin-top:2px"><span><i style="background:${a.color}"></i>what it's worth</span><span><i style="background:var(--faint)"></i>money put in</span></div>
     <div class="line">${esc(a.what)}${R.length&&R[R.length-1].note?` · last: ${esc(R[R.length-1].note)}`:''}</div>
+    ${a.status&&S.book!=='replay'?`<div class="line"><b>Now:</b> ${esc(a.status)}</div>`:''}
     <div class="line" style="border-color:rgba(255,190,61,.4)"><b>UNPROVEN.</b> ${esc(a.note)}</div>
     ${h?`<div class="note" style="margin-top:8px">For reference, the full backtest ${esc(h.start)} → ${esc(h.end)} with €6,000 + €100 a month: ${E(h.final)} from ${E(h.put_in)} put in, ${P(h.cagr)}/yr, worst drop ${P(-h.dd)}. The past looks better than the future will.</div>`:''}
     <div class="note">Paper only. It gets real money only after months of proving itself live.</div>`;
