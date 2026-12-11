@@ -1129,7 +1129,7 @@ function space(){
     if(!lab) ['SPY','QQQ','IWM','DIA','MDY','DAX'].forEach((s,i)=>{ const m=new THREE.Mesh(new THREE.SphereGeometry(.17,24,16), new THREE.MeshStandardMaterial({color:0x9aa3b5, roughness:.85, emissive:0xffc040, emissiveIntensity:0}));
       const glow=sprite(softTex,0xffc040,.9,0); m.add(glow); g.add(m); moons.push({m,glow,s,a:i/6*Math.PI*2,r:1.85+(i%2)*.35,tilt:(i-2.5)*.07}); });
     const holo=new THREE.Group(); g.add(holo); holo.position.y=R0+2.3;
-    a.screen.position.set(0,0,0); a.screen.scale.setScalar(SC); a.letter.position.set(0,1.9*SC,0); a.letter.scale.setScalar(SC); a.letter.material.depthWrite=false; holo.add(a.screen, a.letter);
+    a.screen.position.set(0,0,0); a.screen.scale.setScalar(SC); a.letter.position.set(0,1.9*SC,0); a.letter.scale.setScalar(SC); a.letter.material.depthWrite=false; a.letter.material.depthTest=false; a.letter.renderOrder=10; holo.add(a.screen, a.letter);
     a.screen.material.transparent=true; a.screen.material.opacity=.93;
     const frameG=new THREE.Mesh(new THREE.PlaneGeometry(4.3*SC+.12,2.5*SC+.12), new THREE.MeshBasicMaterial({color:lab?new THREE.Color(d.color).getHex():0x7fb2ff, transparent:true, opacity:.35})); frameG.position.z=-.01; holo.add(frameG);
     a.spot.visible=true; a.spot.children.forEach(o=>o.visible=false); g.add(a.pts); a.pts.position.set(0,-1.4,0);
