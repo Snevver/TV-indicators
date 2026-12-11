@@ -262,7 +262,8 @@ async function load(){
   if(S.book==='live'){ S.data={bots:[],trades:[],days:[],status:{}}; S.ibs=null; S.bars=[]; S.day=S.day||new Date().toISOString().slice(0,10); S.month=S.month||S.day.slice(0,7); return render(); }
   // ponytail: Live universe is a placeholder. Later: a second IB Gateway (real account, its own port and clientId) feeds api/live.
   if(S.book==='lab'){ S.data={bots:[],trades:[],days:[],status:{}}; S.ibs=null; S.bars=[];
-    try{ S.lab=await getJSON('api/lab'); if(!S.labHist) S.labHist=await getJSON('api/lab?start=2016-01-01'); }catch(e){ S.lab={}; }
+    try{ S.lab=await getJSON('api/lab'); }catch(e){ S.lab={}; }
+    if(!S.labHist) getJSON('api/lab?start=2016-01-01&slim=1').then(h=>{ S.labHist=h; if(S.book==='lab') render(); }).catch(()=>{});  // history after first paint
     const days=allDays(); if(!S.day || !days.includes(S.day)) S.day=days[days.length-1]||new Date().toISOString().slice(0,10); if(!S.month) S.month=S.day.slice(0,7);
     return render(); }
   if(!S.demo){
@@ -363,7 +364,7 @@ function buildAgents(){
 function labAgents(){  // Lab universe: each experiment on its own simulated ledger
   return Object.entries(S.lab||{}).map(([k,v],i)=>{ const R=v.rows, z=R[R.length-1], p=R[R.length-2];
     return {id:'lab_'+k, name:v.name, kind:'lab', idx:i, color:v.color, mode:z&&z.note?'trade':'rest', label:'UNPROVEN · SIMULATED',
-      line:v.what, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-z.add:0, total:z?z.equity-z.put_in:0, rows:R, hist:((S.labHist||{})[k]||{}).summary}; });
+      line:v.what, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-z.add:0, total:z?z.equity-z.put_in:0, rows:R, hist:((S.labHist||{})[k]||{}).summary, histRows:((S.labHist||{})[k]||{}).rows||[]}; });
 }
 function labBody(a){
   const R=a.rows, h=a.hist, E=v=>'€'+Math.round(v).toLocaleString(), P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%';
@@ -960,10 +961,11 @@ class Agent {
         x.font=`400 26px ${MONO}`; x.fillStyle=GREY; x.textAlign='right'; x.fillText(`EDDIE ${money(d.total)}`, R, 82); x.textAlign='left';
       } else { x.font=`800 120px ${SANS}`; x.fillText(money(d.total), 48, 160); }
     } else if(d.kind==='lab'){
-      const R=d.rows||[], ys=R.map(r=>r.equity-r.put_in);
+      const live=(d.rows||[]).length>=5, R=live?d.rows:(d.histRows||[]), ys=R.map(r=>r.equity-r.put_in);  // few live days yet: show the backtest line
       x.fillText(`${(d.what||'').toUpperCase()} · UNPROVEN`, 48, 40);
-      x.font=`800 120px ${SANS}`; x.fillStyle=d.total<0?RED:INK; x.fillText(money(d.total), 48, 110);
-      if(ys.length>1){ const top=270, bot=h-60, L=48, Rr=w-48, lo=Math.min(0,...ys), hi=Math.max(0,...ys), pad=(hi-lo)*.1||1, X=i=>L+i/(ys.length-1)*(Rr-L), Y=v=>top+(hi+pad-v)/(hi-lo+2*pad)*(bot-top);
+      x.font=`800 84px ${SANS}`; x.fillStyle=d.total<0?RED:INK; x.fillText(money(d.total)+' live', 48, 90);
+      x.font=`600 34px ${SANS}`; x.fillStyle=LIGHT; x.fillText(live?'PROFIT SINCE START':R.length?`BACKTEST ${R[0].day.slice(0,4)}–NOW: ${money(ys[ys.length-1])} (SIMULATED)`:'LOADING HISTORY…', 48, 200);
+      if(ys.length>1){ const top=230, bot=h-40, L=48, Rr=w-48, lo=Math.min(0,...ys), hi=Math.max(0,...ys), pad=(hi-lo)*.1||1, X=i=>L+i/(ys.length-1)*(Rr-L), Y=v=>top+(hi+pad-v)/(hi-lo+2*pad)*(bot-top);
         x.strokeStyle=LIGHT; x.lineWidth=2; x.beginPath(); x.moveTo(L,Y(0)); x.lineTo(Rr,Y(0)); x.stroke();
         x.beginPath(); ys.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v))); x.strokeStyle=INK; x.lineWidth=6; x.stroke(); }
     } else {

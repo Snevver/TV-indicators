@@ -268,14 +268,22 @@ def ledger(s: pd.DataFrame, start: str, end: str, start_eur=START_EUR, monthly=M
             "dd": float(-(ix / ix.cummax() - 1).min()), "trades": int(sum(1 for r in rows if r["note"]))}}
 
 
-def run(state: Path, start: str = LAB_START, end: str = "2030-01-01", start_eur=START_EUR, monthly=MONTHLY) -> dict:
-    R = _returns(str(state), _stamp(Path(state)))
+def run(state: Path, start: str = LAB_START, end: str = "2030-01-01", start_eur=START_EUR, monthly=MONTHLY, slim=False) -> dict:
+    return _run(str(state), _stamp(Path(state)), start, end, float(start_eur), float(monthly), bool(slim))
+
+
+@lru_cache(maxsize=32)  # same question + same data -> same answer, instantly
+def _run(state: str, stamp: float, start, end, start_eur, monthly, slim) -> dict:
+    R = _returns(state, stamp)
     out = {}
     for k, (name, col, what, note) in AGENTS.items():
         L = ledger(R[k], start, end, start_eur, monthly)
         if not L["rows"]:  # nothing traded yet since the start: just the money put in
             L = {"rows": [{"day": start, "equity": start_eur, "put_in": start_eur, "add": 0.0, "note": ""}], "summary": {}}
         out[k] = {"name": name, "color": col, "what": what, "note": note, **L}
+        if slim:  # charts only: weekly points, no notes (1.7 MB -> ~60 kB)
+            r = out[k]["rows"]
+            out[k]["rows"] = [{"day": x["day"], "equity": x["equity"], "put_in": x["put_in"]} for x in r[::5] + r[-1:]]
     return out
 
 

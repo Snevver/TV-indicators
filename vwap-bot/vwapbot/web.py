@@ -66,7 +66,7 @@ def make_handler(state: Path):
                 from . import lab
                 try:
                     return self._json(lab.run(state, q.get("start", lab.LAB_START), q.get("end", "2030-01-01"),
-                                              min(max(float(q.get("eur", lab.START_EUR)), 100), 1e7), min(max(float(q.get("month", lab.MONTHLY)), 0), 1e6)))
+                                              min(max(float(q.get("eur", lab.START_EUR)), 100), 1e7), min(max(float(q.get("month", lab.MONTHLY)), 0), 1e6), q.get("slim") == "1"))
                 except (ValueError, FileNotFoundError) as e:
                     return self._json({"error": str(e)}, 400)
             if u.path in ("/", "/hq", "/index.html", "/lab"):
@@ -132,5 +132,12 @@ def _now_row(state, rows) -> list:
 
 def serve(state: Path, host: str = "127.0.0.1", port: int = 6770):
     httpd = ThreadingHTTPServer((host, port), make_handler(state))
+    def warm():  # compute the Lab once at startup, so the first visit is fast
+        try:
+            from . import lab
+            lab.run(state); lab.run(state, "2016-01-01", slim=True)
+        except Exception as e:
+            print(f"lab warm-up failed: {e}", flush=True)
+    __import__("threading").Thread(target=warm, daemon=True).start()
     print(f"dashboard on http://{host}:{port}")
     httpd.serve_forever()
