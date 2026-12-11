@@ -8,7 +8,7 @@ Agents (rules fixed, from research-lab; honest note in NOTE):
   goldie   gold daily breakout, long: close > prior 20-day high, close > EMA190, RSI14 50-70 -> buy next open,
            stop = breakout day's low, target 2R. 1x the ledger. $4 per order + 2 bp, financing 6%/yr.
   yen      USD/JPY range breakout: range 03:00-06:00 server time (New York + 7 h), first break after 06:00,
-           stop at the other side, flat at 18:00. Risks 1% of the ledger (max 30x leverage). $2 per order + 1 pip.
+           stop at the other side, flat at 18:00. Risks 1% of the ledger (max 30x leverage). $2 per order + 2 pips spread/slippage.
   tom2     Tom's IBS (5 ETFs, IBS < 0.10 with 20-day range >= 1%, 2 slots of 75%) but sells half at IBS > 0.50
            and the rest at IBS > 0.80 or day 5. No DAX. $1 per order + 1 bp, financing T-bill + 1.5%.
   dax      Turnaround Tuesday alone: Monday close < 40-day average -> DAX from Monday to Wednesday close.
@@ -41,7 +41,7 @@ AGENTS = {
     "goldie": ("Goldie", "#ffcf4a", "Gold daily breakout, long only",
                "Backtest 2003-26: +0.31R per trade, t 2.4, 16 of 23 years positive. Below our proof bar (t 4.6)."),
     "yen": ("Yen", "#ff6b9a", "USD/JPY early-morning breakout",
-            "Backtest 2013-26: profitable 11 of 11 years, t 4.9 in risk units. Daily $2 fees eat a small account."),
+            "Backtest with 2 pips cost + IBKR $2 minimum per order: about +9%/yr since 2016, +5%/yr since 2023, worst drop 37%. At a fixed EUR 5k the fees eat the whole edge."),
     "tom2": ("Tom 2", "#6fd3ff", "Tom's IBS, sells half early",
              "Near-miss variant of Tom (no DAX). Here to see live whether it beats Tom."),
     "dax": ("Dax", "#9b8cff", "Turnaround Tuesday on the DAX alone",
@@ -188,7 +188,7 @@ def r_yen(state):
         if res is None and pos:
             res = pos * (tr.close.iloc[-1] - entry) / R
         if res is not None:
-            out[pd.Timestamp(day)] = (risk * (res - 0.01 / R), 2, f"{'BUY' if pos >= 0 else 'SELL'} USD/JPY range break, {res:+.1f}R")
+            out[pd.Timestamp(day)] = (risk * (res - 0.02 / R), 2, f"{'BUY' if pos >= 0 else 'SELL'} USD/JPY range break, {res:+.1f}R")
     s = pd.DataFrame(out, index=["r", "orders", "note"]).T
     return s.astype({"r": float, "orders": float}).assign(fee=2 * USD)
 
