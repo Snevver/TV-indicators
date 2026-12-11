@@ -273,6 +273,8 @@ def run(state: Path, start: str = LAB_START, end: str = "2030-01-01", start_eur=
     out = {}
     for k, (name, col, what, note) in AGENTS.items():
         L = ledger(R[k], start, end, start_eur, monthly)
+        if not L["rows"]:  # nothing traded yet since the start: just the money put in
+            L = {"rows": [{"day": start, "equity": start_eur, "put_in": start_eur, "add": 0.0, "note": ""}], "summary": {}}
         out[k] = {"name": name, "color": col, "what": what, "note": note, **L}
     return out
 

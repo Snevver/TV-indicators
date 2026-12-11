@@ -259,6 +259,8 @@ async function load(){
   if(S.book==='replay'){ $('#rp').style.display='inline-flex'; S.data={bots:[],trades:[],days:[],status:{}}; S.bars=[]; S.range='All';
     if(RP.rows.length) return rpShow(); S.ibs=[]; S.day=new Date().toISOString().slice(0,10); return render(); }
   $('#rp').style.display='none'; rpPlay(false); S.lab=null;
+  if(S.book==='live'){ S.data={bots:[],trades:[],days:[],status:{}}; S.ibs=null; S.bars=[]; S.day=S.day||new Date().toISOString().slice(0,10); S.month=S.month||S.day.slice(0,7); return render(); }
+  // ponytail: Live universe is a placeholder. Later: a second IB Gateway (real account, its own port and clientId) feeds api/live.
   if(S.book==='lab'){ S.data={bots:[],trades:[],days:[],status:{}}; S.ibs=null; S.bars=[];
     try{ S.lab=await getJSON('api/lab'); if(!S.labHist) S.labHist=await getJSON('api/lab?start=2016-01-01'); }catch(e){ S.lab={}; }
     const days=allDays(); if(!S.day || !days.includes(S.day)) S.day=days[days.length-1]||new Date().toISOString().slice(0,10); if(!S.month) S.month=S.day.slice(0,7);
@@ -375,7 +377,7 @@ function labBody(a){
 function render(){
   const D=S.data;
   $('#range').innerHTML=['Day','Week','Month','All'].map(r=>`<button class="${r===S.range?'on':''}" data-r="${r}">${r}</button>`).join('');
-  $('#book').innerHTML=['paper','replay','lab'].map(b=>`<button class="${b===S.book?'on':''}" data-b="${b}">${b==='paper'?'Paper':b==='replay'?'Replay':'Lab'}</button>`).join('');
+  $('#book').innerHTML=['paper','replay','lab','live'].map(b=>`<button class="${b===S.book?'on':''}" data-b="${b}">${{paper:'Paper',replay:'Replay',lab:'Lab',live:'Live'}[b]}</button>`).join('');
   $('#liteBtn').classList.toggle('on',HQ.lite);
   const dd=new Date(S.day+'T12:00:00');
   $('#dayLabel').textContent=dd.toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric',year:'2-digit'});
@@ -385,9 +387,10 @@ function render(){
   const ibsA = HQ.agents.find(a=>a.kind==='ibs');
   const RZ = S.ibs && S.ibs.length && S.ibs[S.ibs.length-1].mix!=null ? S.ibs[S.ibs.length-1] : null;
   const LAB = S.book==='lab', floor = LAB ? HQ.agents.reduce((k,a)=>k+a.total,0) : RZ ? RZ.mix-RZ.start : st.net + (ibsA?ibsA.total:0);
-  $('#heroLabel').textContent=LAB?`Lab universe · ${HQ.agents.length} unproven experiments · simulated`:rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
+  const LIVE=S.book==='live';
+  $('#heroLabel').textContent=LIVE?'Live universe · real money':LAB?`Lab universe · ${HQ.agents.length} unproven experiments · simulated`:rangeLabel()+(S.book==='paper'?' · IBKR paper':'')+(RZ?` · €${RZ.start.toLocaleString()} put in`:'');
   $('#heroPnl').textContent=money(floor); $('#heroPnl').className='big '+cls(floor);
-  $('#heroNote').textContent=LAB?'Each starts with €6,000 + €100 a month on its own ledger. Separate from Tom & Eddie; no orders anywhere.':RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':'Waiting for the first daily update (21:50 NL).';
+  $('#heroNote').textContent=LIVE?'No live bots yet. Planned around June 2027, only for bots that proved themselves on paper.':LAB?'Each starts with €6,000 + €100 a month on its own ledger. Separate from Tom & Eddie; no orders anywhere.':RZ?`Put in €${RZ.start.toLocaleString()}. Tuesday Tom ${money(RZ.mix_b-RZ.b_in)}, Steady Eddie ${money(RZ.mix_h-RZ.h_in)}. Back to 50/50 every January.`:S.book==='replay'?'50/50 replay, simulated on past prices.':'Waiting for the first daily update (21:50 NL).';
   const be = st.aw>0 ? -st.al/(st.aw-st.al) : 0;
   if(S.book==='replay'){ const T=RP.trades.filter(t=>t.exit<=S.day), w=T.filter(t=>t.ret>0), l=T.filter(t=>t.ret<=0), m=a=>a.length?a.reduce((k,t)=>k+t.ret,0)/a.length:0, P=v=>(v>=0?'+':'')+(v*100).toFixed(2)+'%';
     st.n=0; $('#tiles').innerHTML=[[T.length,'trades'],[pct(T.length?w.length/T.length:0),'win rate'],[`${w.length}/${l.length}`,'wins/losses'],
@@ -405,6 +408,7 @@ function render(){
   if(S.book==='backtest' && R) tr+=`<p>Search: <b>${R.trials_total.toLocaleString()}</b> combinations on ${esc(R.history)}, holdout from ${esc(R.holdout_from)}. <b>${R.passed}</b> passed every check.</p>`;
   if(S.book==='backtest') tr+=`<p class="note">Backtest option prices are modelled (flat volatility, spread, fees). Real fills differ.</p>`;
   if(S.book==='replay') tr=rpTruth();
+  if(LIVE) tr=`<div class="k" style="color:var(--warn)">Live · empty</div><p>Nothing trades real money yet. When a bot has earned it on paper, it moves here, on your real IBKR account, with its own limits.</p>`;
   if(LAB) tr=`<div class="k" style="color:var(--warn)">Lab · unproven</div><p>These are near-misses from the research: some evidence, not enough proof. They run here on paper so we see how they do on days nobody has seen yet. Total of all lab ledgers: <b class="num">${money(floor)}</b>.</p>`;
   tr+=`<p class="note">The agents are a picture of what the bots are doing. They don't make decisions; the rules do.</p>`;
   $('#truth').innerHTML=tr;
