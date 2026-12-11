@@ -19,10 +19,12 @@ def post(title: str, text: str = "", color: int = GREY, fields: list[tuple[str, 
     e = {"title": title[:250], "description": text[:1500], "color": color,
          "footer": {"text": "Tuesday Tom + Steady Eddie · IBKR PAPER, not real money"},
          "fields": [{"name": k, "value": str(v)[:1000], "inline": True} for k, v in fields]}
-    req = urllib.request.Request(url, data=json.dumps({"username": "Tuesday Tom", "embeds": [e]}).encode(), method="POST",
+    # content = plain text, so the phone notification says what happened (embed-only posts show almost nothing)
+    req = urllib.request.Request(url, data=json.dumps({"username": "Tuesday Tom", "content": title[:250], "embeds": [e]}).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "vwap-bot"})
     try:
-        with urllib.request.urlopen(req, timeout=10):
+        with urllib.request.urlopen(req, timeout=10) as r:
+            print(f"discord: sent ({r.status}) {title}", flush=True)  # proof in the journal that it went out
             return True
     except Exception as ex:
         print(f"discord post failed: {ex}", flush=True)

@@ -514,7 +514,10 @@ function ibsLogRows(all){  // Tom: one entry per 21:50 decision (trade or not); 
   if(S.lab) return Object.values(S.lab).flatMap(v=>v.rows.map((r,i)=>({who:'lab', name:v.name, color:v.color, k:i, day:r.day, t:r.day+'T23:00:00', orders:r.note?[r.note]:[], why:v.what, pnl:i?r.equity-v.rows[i-1].equity-r.add:r.equity-r.put_in, at:'close'})).filter(x=>x.orders.length&&(all||inRange(x.day))));
   if(!S.ibs) return [];
   const out=[];
-  S.ibs.forEach((r,k)=>{ if(r.live || (!all && !inRange(r.day))) return;
+  S.ibs.forEach((r,k)=>{ if(!all && !inRange(r.day)) return;
+    if(r.live){ const o=Object.entries(r.open||{}), prev=S.ibs[k-1]; if(!o.length) return;
+      out.push({who:'tom', live:true, k, day:r.day, t:r.day+'T23:59:00', orders:o.map(([s,p])=>`HOLD ${p.qty} ${s} ${money(p.pnl)}`),
+        why:`Open now at live prices: ${o.map(([s,p])=>`${s} $${p.entry} → $${p.px}`).join(' · ')}`, pnl:prev?(r.mix_b-r.b_in)-(prev.mix_b-prev.b_in):0, at:'now'}); return; }
     const prev=S.ibs[k-1], tom=r.orders.filter(o=>!/SXR8$/.test(o)), ed=r.orders.filter(o=>/SXR8$/.test(o)), v=Object.values(r.ibs||{}).filter(x=>x!=null);
     const why=tom.length ? tom.map(o=>{const s=o.split(' ').pop(), x=r.ibs&&r.ibs[s]; return x!=null?`${s} IBS ${(+x).toFixed(2)} ${o.startsWith('BUY')?'< 0.10':x>0.5?'> 0.50':'· 5th day held'}`:(s==='DAX'?(o.startsWith('BUY')?'DAX Monday, below 40-day avg':'DAX Wednesday exit'):s)}).join(' · ')
       : v.length ? `IBS ${Math.min(...v).toFixed(2)}–${Math.max(...v).toFixed(2)}: none below 0.10` : 'no signal';
@@ -531,6 +534,7 @@ function renderTrades(ts){
   $('#dockNote').textContent=`${rows.length} entries · ${S.range==='Day'?$('#dayLabel').textContent:S.range}`;
   $('#trades').innerHTML=(earlier?`<tr><td colspan="9" class="note">Nothing on this day yet. Latest entries:</td></tr>`:'')+rows.map(r=>{
     if(r.ib && r.ib.who==='lab'){ const x=r.ib; return `<tr><td class="num">${dpre(x.day)}${x.at}</td><td><span class="pill" style="--c:${x.color}">${esc(x.name)}</span></td><td>${x.orders.map(o=>`<span style="color:${/^SELL|^BUY/.test(o)&&o.startsWith('BUY')?'var(--goodtxt)':'var(--badtxt)'}">${esc(o)}</span>`).join('<br>')}</td><td class="why">${esc(x.why)} · UNPROVEN</td><td></td><td></td><td></td><td>simulated</td><td class="num ${cls(x.pnl)}" style="text-align:right">${money(x.pnl)}</td></tr>`; }
+    if(r.ib && r.ib.live){ const x=r.ib; return `<tr><td class="num">${dpre(x.day)}now</td><td><span class="pill" style="--c:${IBSCOL}">Tom</span></td><td>${x.orders.map(o=>`<span>● ${esc(o)}</span>`).join('<br>')}</td><td class="why">${esc(x.why)}</td><td></td><td></td><td></td><td>open, not sold yet</td><td class="num ${cls(x.pnl)}" style="text-align:right" title="Tom's change today so far">${money(x.pnl)}</td></tr>`; }
     if(r.ib){ const x=r.ib, ed=x.who==='eddie'; return `<tr class="t" data-ibs="${x.k}" data-who="${x.who}"><td class="num">${earlier?x.day.slice(5)+' ':dpre(x.day)}${x.at}</td><td><span class="pill" style="--c:${ed?'#b8b4ab':IBSCOL}">${ed?'Eddie':'Tom'}</span></td><td>${x.orders.length?x.orders.map(o=>`<span style="color:${o.startsWith('BUY')?'var(--goodtxt)':'var(--badtxt)'}">${o.startsWith('BUY')?'▲':'▼'} ${esc(o)}</span>`).join('<br>'):'<span class="note">no trade</span>'}</td><td class="why">${esc(x.why)}</td><td></td><td></td><td></td><td>${ed?'buy':'daily decision'}</td><td class="num ${cls(x.pnl)}" style="text-align:right" title="change that day">${ed?'':money(x.pnl)}</td></tr>`; }
     const t=r.tr;
     return `<tr class="t" data-i="${S.data.trades.indexOf(t)}"><td class="num">${dpre(t.day)}${tm(t.entry_time)} → ${tm(t.exit_time)}</td>
@@ -558,6 +562,13 @@ function showIbs(k, who){
   Object.entries(r.ibs||{}).filter(([,v])=>v!=null).forEach(([s,v])=>kv.push([`IBS ${esc(s)}`, `${(+v).toFixed(2)} ${v<0.1?'· bottom 10% → buy':v>0.5?'· top half → sell if held':''}`]));
   kv.push(['How IBS works','(close − low) ÷ (high − low) of the day. Near 0 = closed at the low.']);
   modal('Tuesday Tom · daily decision', kv);
+}
+function dayModal(d){  // every logbook entry of one day
+  const L=ibsLogRows(true).filter(x=>x.day===d).sort((a,b)=>a.t<b.t?-1:1), who=x=>x.who==='lab'?x.name:x.who==='eddie'?'Eddie':'Tom';
+  const tot=L.filter(x=>x.who!=='eddie').reduce((k,x)=>k+(x.pnl||0),0);
+  modal(`${new Date(d+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}`,
+    L.length ? L.map(x=>[`${x.at} · ${esc(who(x))}`, `${x.orders.length?x.orders.map(esc).join('<br>'):'no trade'}<br><span class="note">${esc(x.why)}</span>${x.who==='eddie'?'':` <span class="${cls(x.pnl)}">${money(x.pnl)}</span>`}`]).concat([['Day total',`<span class="${cls(tot)}">${money(tot)}</span>`]])
+      : [['','Nothing happened on this day.']]);
 }
 function modal(title, kv){
   $('#modalBody').innerHTML=`<div style="display:flex;align-items:center"><b>${title}</b><span class="spacer"></span><button id="x">✕</button></div><div class="kv">${kv.map(([k,v])=>`<span>${k}</span><span class="num">${v}</span>`).join('')}</div>`;
@@ -637,7 +648,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.agent){selectAgent(t.dataset.agent)}
   else if(t.dataset.tog){const b=S.data.bots.find(x=>x.name===S.sel);setBot({[t.dataset.tog]:!b[t.dataset.tog]})}
   else if(t.dataset.set){const v=t.dataset.set==='dte'?+t.dataset.val:t.dataset.val;setBot({[t.dataset.set]:v})}
-  else if(t.dataset.day){S.day=t.dataset.day;S.range='Day';load()}
+  else if(t.dataset.day){S.day=t.dataset.day;S.range='Day';load().then(()=>dayModal(t.dataset.day))}
   else if(t.dataset.tab){S.tab=t.dataset.tab;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('act',p.id==='pane-'+S.tab));setDock(true)}
   else if(t.matches('tr.t')) t.dataset.ibs!=null ? showIbs(+t.dataset.ibs, t.dataset.who) : showTrade(S.data.trades[+t.dataset.i]);
   else if(t.id==='x'||t.id==='modal'){if(t.id==='x'||e.target.id==='modal')$('#modal').style.display='none'}
