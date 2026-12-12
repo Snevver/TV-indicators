@@ -34,6 +34,7 @@ import os
 import re
 import time
 import traceback
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -367,35 +368,80 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
     return row
 
 
+def is_network(e: BaseException) -> bool:
+    """A hiccup that usually fixes itself: timeout, refused/reset connection, DNS, server busy (429, 5xx)."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 429 or e.code >= 500
+    return isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
+def should_page(network: bool, down_min: float, near_trade: bool) -> bool:
+    """Post to Discord? Real errors at once. Network errors only when they last: 10 min, or 2 min around a trading moment."""
+    return not network or down_min >= (2 if near_trade else 10)
+
+
+def ny_window(now: pd.Timestamp) -> bool:
+    """When the market clock matters: weekdays 12:45-16:05 New York (half days close at 13:00). No calls at night or in weekends."""
+    return now.dayofweek < 5 and 12 * 60 + 45 <= now.hour * 60 + now.minute <= 16 * 60 + 5
+
+
 def run_combo(log: Path, book_f: Path, poll: int = 20):
     api = Alpaca("IBS_")  # market data only; no Alpaca orders
     print(f"50/50 loop started (IBKR PAPER): combo bot €{START_EUR:,.0f} (IBS on {', '.join(ETFS)} + Turnaround Tuesday DAX) + hold SXR8 €{START_EUR:,.0f}", flush=True)
     rows = json.loads(log.read_text()) if log.exists() else []
     done_ibs = rows[-1]["day"] if rows else None  # a restart never trades twice in one day
     done_tt = None
+    down_since, paged, close_at = None, None, None  # first failure in a row, error already posted, today's close
     while True:
+        ber, now = pd.Timestamp.now(tz=BER), pd.Timestamp.now(tz=NY)
+        tt_due = done_tt != ber.date() and ber.dayofweek < 5 and (ber.hour, ber.minute) >= TT_AT and ber.hour < 18
+        ibs_due = done_ibs != str(now.date()) and ny_window(now)
+        if close_at is not None and now >= close_at:
+            if done_ibs != str(close_at.date()):
+                post("Tuesday Tom missed today's 21:50 decision", "The market closed before he could get prices or reach IBKR. Nothing was bought or sold "
+                     "in the US ETFs unless a trade was posted above. He tries again next trading day.", RED)
+            close_at = None
         try:
-            ber = pd.Timestamp.now(tz=BER)
-            if done_tt != ber.date() and ber.dayofweek < 5 and (ber.hour, ber.minute) >= TT_AT and ber.hour < 18:
+            if tt_due:
                 hold_step(book_f)
                 b = load_book(book_f)
                 if ber.dayofweek == 0 or b.get("tt"):  # only Mondays, or while a DAX trade is open
                     tt_step(book_f)
                 done_tt = ber.date()
-            now = pd.Timestamp.now(tz=NY)
-            if done_ibs != str(now.date()):
+            if ibs_due:
                 c = api.clock()
-                if c["is_open"] and now >= pd.Timestamp(c["next_close"]).tz_convert(NY) - pd.Timedelta(minutes=10):
-                    print(ibs_step(api, log, book_f), flush=True)
-                    done_ibs = str(now.date())
+                if c["is_open"]:
+                    close_at = pd.Timestamp(c["next_close"]).tz_convert(NY)
+                    if now >= close_at - pd.Timedelta(minutes=10):
+                        print(ibs_step(api, log, book_f), flush=True)
+                        done_ibs = str(now.date())
+            if paged and (tt_due or ibs_due):
+                post("Tuesday Tom is fine again", "The problem fixed itself.", GREY)
+            if tt_due or ibs_due or not paged:
+                down_since = paged = None
         except Exception as e:
-            traceback.print_exc()
-            if str(e) != getattr(run_combo, "last_err", None):  # one Discord post per new error
-                run_combo.last_err = str(e); post("Tuesday Tom has a problem", f"{type(e).__name__}: {e}", RED)
+            net = is_network(e)
+            down_since = down_since or now
+            down = (pd.Timestamp.now(tz=NY) - down_since).total_seconds() / 60
+            near = tt_due or now >= (close_at or now.normalize() + pd.Timedelta(hours=16)) - pd.Timedelta(minutes=20)
+            if net:
+                print(f"network problem, retrying ({down:.0f} min): {type(e).__name__}: {e}", flush=True)
+            else:
+                traceback.print_exc()
+            err = "network" if net else str(e)
+            if err != paged and should_page(net, down, near):  # one post per problem
+                paged = err
+                post("Tuesday Tom has a problem", f"{type(e).__name__}: {e}" + (f"\nNo connection for {down:.0f} minutes. He keeps trying every {poll} seconds." if net else ""), RED)
         time.sleep(poll)
 
 
 if __name__ == "__main__":  # self-checks
+    H = lambda c: urllib.error.HTTPError("u", c, "", None, None)
+    assert is_network(urllib.error.URLError("timed out")) and is_network(TimeoutError()) and is_network(ConnectionRefusedError()) and is_network(H(503)) and is_network(H(429))
+    assert not is_network(H(401)) and not is_network(AssertionError("hard cap")) and not is_network(KeyError("x"))
+    assert should_page(False, 0, False) and not should_page(True, 9, False) and should_page(True, 10, False) and should_page(True, 2, True) and not should_page(True, 1, True)
+    W = lambda t: ny_window(pd.Timestamp(t, tz=NY))
+    assert W("2026-12-11 15:50") and W("2026-11-27 12:50") and not W("2026-12-12 15:50") and not W("2026-12-11 03:00")
     R = {s: .02 for s in ETFS}
     assert decide({}, {"SPY": .05, "QQQ": .02, "IWM": .08, "DIA": .5, "MDY": .3}, R) == ([], ["QQQ", "SPY"])  # lowest IBS first, 2 slots
     assert decide({}, {"SPY": .05, "QQQ": .02, "IWM": .5, "DIA": .5, "MDY": .3}, {**R, "QQQ": .009}) == ([], ["SPY"])  # range filter
