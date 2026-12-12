@@ -175,7 +175,7 @@ body[data-style=space] .hint{color:var(--faint);opacity:.7}
   <div class="seg" id="book"></div>
   <div class="seg" id="rp" style="display:none;align-items:center;gap:4px" title="Simulated: the IBS rules replayed on past prices, not the paper account">
     <b style="padding:0 6px;color:var(--warn)">SIMULATED</b>
-    <select id="rpBot" aria-label="Bot to simulate"><option value="all">All bots</option><option value="te" selected>Tom &amp; Eddie</option><option value="goldie">Goldie (lab)</option><option value="yen">Yen (lab)</option><option value="tom2">Tom 2 (lab)</option><option value="dax">Dax (lab)</option><option value="btc">Satoshi (lab)</option><option value="eth">Vitalik (lab)</option></select>
+    <select id="rpBot" aria-label="Bot to simulate"><option value="all">All bots</option><option value="te" selected>Tom &amp; Eddie</option><option value="yen">Yen (lab)</option><option value="tom2">Tom 2 (lab)</option><option value="dax">Dax (lab)</option></select>
     <input type="date" id="rpFrom" value="2020-01-02" min="2000-01-03" aria-label="Replay start">
     <span>→</span><input type="date" id="rpTo" aria-label="Replay end">
     <label title="Starting amount, split 50/50 between Tom and Eddie">€<input type="number" id="rpEur" value="6000" min="100" step="500" style="width:72px" aria-label="Starting amount in euros"></label>
@@ -236,6 +236,8 @@ body[data-style=space] .hint{color:var(--faint);opacity:.7}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const AGCOL = ['#111111','#55524c','#8b877f','#bdb9b0'];
+const TE_USABLE = 6000;  // both halves together; fixed fees then take about 1/4 of the backtest profit
+const usableLine = v => v ? `<div class="line"><b>Usable from about €${v.toLocaleString()}.</b> Below that, fixed fees eat more than a quarter of the backtest profit.</div>` : '';
 const IBSCOL = '#6d6a64';
 const money = v => (v<0?'-':'+') + '€' + Math.abs(Math.round(v)).toLocaleString();  // only IBS (EUR book) is left on the floor
 const cls = v => v>0?'pos':(v<0?'neg':'');
@@ -354,7 +356,7 @@ function buildAgents(){
     const inR=R.filter(r=>inRange(r.day));
     const total = z && z.mix!=null ? z.mix_b-z.b_in : inR.length ? z.equity - (R[R.indexOf(inR[0])-1]||inR[0]).equity : 0;
     const both = z && z.mix!=null, tot = both ? z.mix-z.start : total;
-    out.push({id:'__ibs', name:'Tom & Eddie', kind:'ibs', color:IBSCOL, mode, label,
+    out.push({id:'__ibs', name:'Tom & Eddie', kind:'ibs', usable:TE_USABLE, color:IBSCOL, mode, label,
       line: z?`Tom's last decision ${z.day}: ${z.orders.length?z.orders.join(', '):'no change'}. Eddie holds ${z.hold_qty??0} SXR8.`:'First decision at 15:50 New York time.',
       dayPnl: both&&prev&&prev.mix!=null ? (z.mix-z.start)-(prev.mix-prev.start) : tot, total: tot, rows:R.slice(-30), last:z||null});
   }
@@ -365,7 +367,7 @@ function buildAgents(){
 function labAgents(){  // Lab universe: each experiment on its own simulated ledger
   return Object.entries(S.lab||{}).map(([k,v],i)=>{ const R=v.rows, z=R[R.length-1], p=R[R.length-2];
     return {id:'lab_'+k, name:v.name, kind:'lab', idx:i, color:v.color, mode:z&&z.note?'trade':'rest', label:'UNPROVEN · SIMULATED',
-      line:v.status||v.what, status:v.status, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-(z.add||0):0, total:z?z.equity-z.put_in:0, rows:R, hist:S.book==='replay'?null:((S.labHist||{})[k]||{}).summary, histRows:((S.labHist||{})[k]||{}).rows||[]}; });
+      line:v.status||v.what, usable:v.usable, status:v.status, what:v.what, note:v.note, dayPnl:z&&p?z.equity-p.equity-(z.add||0):0, total:z?z.equity-z.put_in:0, rows:R, hist:S.book==='replay'?null:((S.labHist||{})[k]||{}).summary, histRows:((S.labHist||{})[k]||{}).rows||[]}; });
 }
 function labBody(a){
   const R=a.rows, h=a.hist, E=v=>'€'+Math.round(v).toLocaleString(), P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%';
@@ -373,6 +375,7 @@ function labBody(a){
   return `<div class="pnl ${cls(a.total)}">${money(a.total)}</div><div class="note">${sim?'Simulated':'Live on paper'} ${R.length?esc(R[0].day):'2026-12-11'} → ${R.length?esc(R[R.length-1].day):''} · started with €${Math.round(E0).toLocaleString()} · no orders</div>
     ${lines(R.map(r=>[r.equity,r.put_in]),[a.color,'var(--faint)'])}
     <div class="legend" style="margin-top:2px"><span><i style="background:${a.color}"></i>what it's worth</span><span><i style="background:var(--faint)"></i>money put in</span></div>
+    ${usableLine(a.usable)}
     <div class="line">${esc(a.what)}${R.length&&R[R.length-1].note?` · last: ${esc(R[R.length-1].note)}`:''}</div>
     ${a.status&&S.book!=='replay'?`<div class="line"><b>Now:</b> ${esc(a.status)}</div>`:''}
     <div class="line" style="border-color:rgba(255,190,61,.4)"><b>UNPROVEN.</b> ${esc(a.note)}</div>
@@ -430,7 +433,7 @@ function badgeCls(m){return m==='trade'?'trade':m==='off'?'off':m==='rest'||m===
 function renderDossier(ts){
   const a=HQ.agents.find(x=>x.id===S.sel); if(!a){$('#dossier').innerHTML='<div class="note">No agents yet.</div>';return}
   const head=`<button id="closeDossier" title="Close (Esc)">✕</button><div class="k">Agent dossier</div><h2 style="margin-top:6px"><span class="dot" style="--c:${a.color}"></span>${esc(a.name)}<span class="badge ${badgeCls(a.mode)}">${esc(a.label)}</span></h2>`;
-  if(a.kind==='ibs'){ $('#dossier').innerHTML=head+ibsBody(); return; }
+  if(a.kind==='ibs'){ $('#dossier').innerHTML=head+usableLine(a.usable)+ibsBody(); return; }
   if(a.kind==='lab'){ $('#dossier').innerHTML=head+labBody(a); return; }
   if(a.kind==='hold'){ const R=S.ibs, z=R[R.length-1];
     $('#dossier').innerHTML=head+`<div class="pnl ${cls(a.total)}">${money(a.total)}</div><div class="note">Half the money in the S&P 500 since ${esc(R[0].day)}${z.hold_qty!=null?` · ${z.hold_qty} SXR8 held`:''}</div>${z.hold!=null?lines(R.map(r=>[r.mix,r.hold]),['var(--warn)','#d8d5ce']):lines(R.map(r=>[r.mix,r.mix_h]),['var(--warn)','#b8b4ab'])}
@@ -672,7 +675,7 @@ async function rpLoad(){
   const Q=`start=${$('#rpFrom').value}&end=${$('#rpTo').value||'2030-01-01'}&eur=${+$('#rpEur').value||6000}&month=${+$('#rpMonth').value||0}`;
   if(RP.bot==='all') try{
     const [L,T]=await Promise.all([getJSON('api/lab?slim=1&'+Q), getJSON('api/replay?'+Q)]);
-    RP.all={te:{name:'Tom & Eddie', color:'#f4f2ed', what:'Tom (IBS + DAX Tuesday) and Eddie (S&P 500), 50/50', note:'The plan running on IBKR paper.',
+    RP.all={te:{name:'Tom & Eddie', color:'#f4f2ed', what:'Tom (IBS + DAX Tuesday) and Eddie (S&P 500), 50/50', note:'The plan running on IBKR paper.', usable:TE_USABLE,
       rows:T.rows.map(r=>({day:r.day, equity:r.mix, put_in:r.start, add:0, note:''})), summary:{put_in:T.summary.put_in, final:T.summary.mix_final, profit:T.summary.mix_final-T.summary.put_in, cagr:T.summary.mix_cagr, dd:T.summary.mix_dd}}, ...L};
     RP.rows=RP.all.te.rows; RP.sum=null; RP.trades=[]; RP.closed={}; RP.i=1;
     const c=document.querySelector('[data-tab=chart]'); if(c) c.click();  // the big chart: one line per bot
@@ -707,7 +710,7 @@ function rpPlay(on){
 }
 function rpTruth(){
   if(RP.all){ const P=v=>v==null?'–':(v>=0?'+':'')+(v*100).toFixed(1)+'%', E=v=>'€'+Math.round(v).toLocaleString(), done=RP.i>=RP.rows.length;
-    return `<div class="k" style="color:var(--warn)">Simulated · all bots, each on its own money</div><p>Each bot gets ${E(+$('#rpEur').value||6000)} at the start and ${E(+$('#rpMonth').value||0)} a month. Lab bots are UNPROVEN. Bitcoin and Ether start in Aug 2017 (no data before).</p>`
+    return `<div class="k" style="color:var(--warn)">Simulated · all bots, each on its own money</div><p>Each bot gets ${E(+$('#rpEur').value||6000)} at the start and ${E(+$('#rpMonth').value||0)} a month. Lab bots are UNPROVEN.</p>`
       +`<table style="width:100%;margin:6px 0"><tr><th></th><th style="text-align:right">Put in</th><th style="text-align:right">Worth</th><th style="text-align:right">/yr</th><th style="text-align:right">Worst drop</th></tr>`
       +Object.values(S.lab||{}).map(v=>{ const z=v.rows[v.rows.length-1], s=done?v.summary:null; return `<tr><td><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${v.color}"></i> ${esc(v.name)}</td><td class="num" style="text-align:right">${E(z.put_in)}</td><td class="num" style="text-align:right">${E(z.equity)}</td><td class="num" style="text-align:right">${s?P(s.cagr):'…'}</td><td class="num" style="text-align:right">${s?P(-s.dd):'…'}</td></tr>`; }).join('')
       +`</table><p class="note">/yr: deposits left out. The past looks better than the future will.</p>`; }
@@ -956,7 +959,7 @@ class Agent {
     const fs=Math.max(40, Math.min(150, Math.floor(150*(c.width-pw-40)/x.measureText(t).width)));
     x.fillStyle=WALLINK; x.textBaseline='alphabetic'; x.font=`800 ${fs}px ${SANS}`; x.letterSpacing=fs<150?'-2px':'-6px';
     x.fillText(t, 0, 160); x.letterSpacing='0px';
-    x.font=`400 34px ${MONO}`; x.fillStyle=WALLGREY; x.fillText(`NO. ${String(this.n).padStart(2,'0')}`, 6, 212);
+    x.font=`600 44px ${MONO}`; x.fillStyle=WALLGREY; x.fillText(d.usable?`USABLE FROM €${d.usable.toLocaleString()}`:'', 6, 216);
     x.textAlign='right'; x.font=`700 64px ${MONO}`; x.fillStyle=d.total<0?RED:WALLINK; x.fillText(money(d.total), c.width-6, 160); x.textAlign='left';  // same number as the roster
     tex.needsUpdate=true;
   }

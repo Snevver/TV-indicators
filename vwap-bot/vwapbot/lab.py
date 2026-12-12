@@ -4,16 +4,14 @@ Each agent starts with EUR 6,000 and gets EUR 100 on the first trading day of ev
 recomputed every day from prices alone (same code for the live ledger and for Replay), with fixed fees per
 order, so small accounts show the real fee drag. Nothing here touches IBKR or Tom & Eddie.
 
-Agents (rules fixed, from research-lab; honest note in NOTE):
-  goldie   gold daily breakout, long: close > prior 20-day high, close > EMA190, RSI14 50-70 -> buy next open,
-           stop = breakout day's low, target 2R. 1x the ledger. $4 per order + 2 bp, financing 6%/yr.
+Agents (rules fixed, from research-lab; honest note and "usable from" amount in AGENTS). Removed 2026-12-12, no edge at any
+size: gold breakout (alpha t 1.5 over holding gold), BTC/ETH 50-day trend (walk-forward = holding). Code in git f4e90ec:
   yen      USD/JPY range breakout: range 03:00-06:00 server time (New York + 7 h), first break after 06:00,
            stop at the other side, flat at 18:00. Risks 1% of the ledger (max 30x leverage). $2 per order + 2 pips spread/slippage.
   tom2     Tom's IBS (5 ETFs, IBS < 0.10 with 20-day range >= 1%, 2 slots of 75%) but sells half at IBS > 0.50
            and the rest at IBS > 0.80 or day 5. No DAX. $1 per order + 1 bp, financing T-bill + 1.5%.
   dax      Turnaround Tuesday alone: Monday close < 40-day average -> DAX from Monday to Wednesday close.
            EUR 3 per order + 2 bp, financing 4.5%/yr.
-  btc/eth  hold the coin while its close is above its 50-day average. 0.15% per trade.
 
 Data: data/lab_daily.csv.gz + data/usdjpy_m15.csv.gz (history, built once with build_history), plus
 state/lab_new*.csv.gz (Yahoo, appended by update(); spliced by price ratio on the overlap day).
@@ -35,21 +33,15 @@ DAILY, JPY = HERE / "data" / "lab_daily.csv.gz", HERE / "data" / "usdjpy_m15.csv
 START_EUR, MONTHLY, LAB_START = 6000.0, 100.0, "2026-12-11"
 USD = 0.92  # ponytail: fixed USD->EUR for fees only
 ETFS = ["SPY", "QQQ", "IWM", "DIA", "MDY"]
-YAHOO = {"SPY": "SPY", "QQQ": "QQQ", "IWM": "IWM", "DIA": "DIA", "MDY": "MDY", "DAX": "^GDAXI", "XAU": "GC=F",
-         "BTC": "BTC-USD", "ETH": "ETH-USD"}
+YAHOO = {"SPY": "SPY", "QQQ": "QQQ", "IWM": "IWM", "DIA": "DIA", "MDY": "MDY", "DAX": "^GDAXI"}
+# last number = usable from (EUR): the book size where fixed fees per order take at most 1/4 of the 2016-26 backtest profit, rounded up
 AGENTS = {
-    "goldie": ("Goldie", "#ffcf4a", "Gold daily breakout, long only",
-               "Backtest 2003-26: +0.31R per trade, t 2.4, 16 of 23 years positive. Below our proof bar (t 4.6)."),
     "yen": ("Yen", "#ff6b9a", "USD/JPY early-morning breakout",
-            "Backtest with 2 pips cost + IBKR $2 minimum per order: about +9%/yr since 2016, +5%/yr since 2023, worst drop 37%. At a fixed EUR 5k the fees eat the whole edge."),
+            "Backtest with 2 pips cost + IBKR $2 minimum per order: about +9%/yr since 2016, +5%/yr since 2023, worst drop 37%. At a fixed EUR 5k the fees eat the whole edge.", 25000),
     "tom2": ("Tom 2", "#6fd3ff", "Tom's IBS, sells half early",
-             "Near-miss variant of Tom (no DAX). Here to see live whether it beats Tom."),
+             "Same edge as Tom (no DAX). In the backtest he was not provably better than Tom (t 1.0). Here to see live whether he is.", 3000),
     "dax": ("Dax", "#9b8cff", "Turnaround Tuesday on the DAX alone",
-            "Tom's DAX leg on its own. Backtest 2003-26 about 5%/yr after fees at EUR 3k."),
-    "btc": ("Satoshi", "#ff9f40", "Bitcoin only while above its 50-day average",
-            "Backtest 2017-26: 54%/yr vs 29% holding, worst drop 66%. Few years of data, wild swings."),
-    "eth": ("Vitalik", "#7fe0a8", "Ether only while above its 50-day average",
-            "Backtest 2017-26: 50%/yr vs 18% holding, worst drop 66%. Few years of data, wild swings."),
+            "Tom's DAX leg on its own. Backtest 2003-26 about 5%/yr after fees at EUR 5k.", 7000),
 }
 
 
@@ -58,13 +50,7 @@ def build_history(research_data: str):
     """One-off: copy the research history the lab needs into data/ (not in git)."""
     d = Path(research_data)
     rep = pd.read_csv(HERE / "data" / "ibs_replay.csv.gz", parse_dates=["time"])
-    xau = pd.read_csv(d / "commod" / "xauusd-d1-bid-2003-01-01-2026-12-10.csv")
-    xau = xau.assign(time=pd.to_datetime(xau.timestamp, unit="ms").dt.normalize(), ticker="XAU").drop(columns="timestamp")
-    xau = xau[xau.high > xau.low]
-    cr = pd.read_csv(d / "research" / "crypto_1d.csv.gz", parse_dates=["time"])
-    cr = cr[cr.ticker.isin(["BTC", "ETH"])].drop(columns="volume")
-    out = pd.concat([rep, xau, cr])[["time", "ticker", "open", "high", "low", "close", "irx"]]
-    out.to_csv(DAILY, index=False, compression="gzip")
+    rep[["time", "ticker", "open", "high", "low", "close", "irx"]].to_csv(DAILY, index=False, compression="gzip")
     j = pd.read_csv(d / "m15" / "usdjpy-m15-bid-2013-01-01-2026-12-01.csv")
     j[["timestamp", "open", "high", "low", "close"]].to_csv(JPY, index=False, compression="gzip")
 
@@ -143,27 +129,6 @@ def _ohlc(D, t):
     return x[~x.index.duplicated()]
 
 
-def r_goldie(D):
-    x = _ohlc(D, "XAU"); o, h, l, c = (x[k].to_numpy() for k in ("open", "high", "low", "close"))
-    ema = x.close.ewm(span=190, adjust=False).mean().to_numpy()
-    dlt = x.close.diff(); up = dlt.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean(); dn = (-dlt.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
-    rsi = (100 - 100 / (1 + up / dn)).to_numpy(); hi20 = x.high.rolling(20).max().shift().to_numpy()
-    n = len(c); r = np.zeros(n); od = np.zeros(n); note = [""] * n; pos = False
-    for i in range(1, n):
-        if pos:
-            ref = entry if i == ei else c[i - 1]
-            ex = stop if l[i] <= stop else tp if h[i] >= tp else None
-            r[i] = (ex if ex is not None else c[i]) / ref - 1 - .06 / 365 * (x.index[i] - x.index[i - 1]).days
-            if ex is not None:
-                r[i] -= 2e-4; od[i] += 1; pos = False; note[i] += f"SELL gold {'stop' if ex == stop else 'target 2R'}"
-        if not pos and i >= 200 and c[i] > hi20[i] and c[i] > ema[i] and 50 <= rsi[i] <= 70 and i + 1 < n:
-            pos, ei, entry, stop = True, i + 1, o[i + 1], l[i]
-            if entry <= stop:
-                pos = False; continue
-            tp = entry + 2 * (entry - stop); r[i + 1] -= 2e-4; od[i + 1] += 1; note[i + 1] += "BUY gold (20-day breakout)"
-    return pd.DataFrame({"r": r, "orders": od, "fee": 4 * USD, "note": note}, index=x.index)
-
-
 def r_yen(state):
     x = _jpy(state); out = {}
     for day, g in x.groupby(x.index.date):
@@ -226,14 +191,6 @@ def r_dax(D):
     return pd.DataFrame({"r": r, "orders": od, "fee": 3.0, "note": note}, index=x.index)
 
 
-def r_coin(D, t):
-    x = _ohlc(D, t); c = x.close; on = (c > c.rolling(50).mean()).astype(float)
-    held = on.shift().fillna(0); ch = on.diff().fillna(0)
-    r = held * c.pct_change().fillna(0) - ch.abs() * 0.0015
-    note = np.where(ch > 0, f"BUY {t} (above 50-day avg)", np.where(ch < 0, f"SELL {t} (below 50-day avg)", ""))
-    return pd.DataFrame({"r": r, "orders": 0.0, "fee": 0.0, "note": note}, index=x.index)
-
-
 def _stamp(state: Path) -> float:
     return sum(f.stat().st_mtime for f in state.glob("lab_new*.csv.gz"))
 
@@ -242,7 +199,7 @@ def _stamp(state: Path) -> float:
 def _returns(state: str, stamp: float = 0) -> dict:  # stamp: new data -> recompute (the web process caches)
     _daily.cache_clear(); _jpy.cache_clear()
     D = _daily(state)
-    return {"goldie": r_goldie(D), "yen": r_yen(state), "tom2": r_tom2(D), "dax": r_dax(D), "btc": r_coin(D, "BTC"), "eth": r_coin(D, "ETH")}
+    return {"yen": r_yen(state), "tom2": r_tom2(D), "dax": r_dax(D)}
 
 
 # ---------------------------------------------------------------- ledger
@@ -276,7 +233,7 @@ def run(state: Path, start: str = LAB_START, end: str = "2030-01-01", start_eur=
 def _run(state: str, stamp: float, start, end, start_eur, monthly, slim) -> dict:
     R = _returns(state, stamp)
     out = {}
-    for k, (name, col, what, note) in AGENTS.items():
+    for k, (name, col, what, note, usable) in AGENTS.items():
         L = ledger(R[k], start, end, start_eur, monthly)
         if not L["rows"]:  # nothing traded yet since the start: just the money put in
             L = {"rows": [{"day": start, "equity": start_eur, "put_in": start_eur, "add": 0.0, "note": ""}], "summary": {}}
@@ -289,7 +246,7 @@ def _run(state: str, stamp: float, start, end, start_eur, monthly, slim) -> dict
             status = (f"In a trade since {d}: {n}." if ("BUY" in n or "half" in n) else f"No position since {d} ({n}), waiting for its signal.") + f" Prices up to {h.index[-1].date()}."
         else:
             status = "No signal yet."
-        out[k] = {"status": status, "name": name, "color": col, "what": what, "note": note, **L}
+        out[k] = {"status": status, "name": name, "color": col, "what": what, "note": note, "usable": usable, **L}
         if slim:  # charts only: weekly points, no notes (1.7 MB -> ~60 kB)
             r = out[k]["rows"]
             out[k]["rows"] = [{"day": x["day"], "equity": x["equity"], "put_in": x["put_in"]} for x in r[::5] + r[-1:]]
@@ -306,3 +263,7 @@ if __name__ == "__main__":  # self-checks
     t = pd.DataFrame({"r": [0, .1, 0], "orders": [0, 1, 0], "fee": 1.0, "note": ["", "x", ""]}, index=pd.to_datetime(["2020-01-30", "2020-01-31", "2020-02-03"]))
     L = ledger(t, "2020-01-01", "2020-12-31", 1000, 100)
     assert L["rows"][-1]["equity"] == 1199.0 and L["summary"]["put_in"] == 1100, L  # 1000*1.1 - 1 fee, then +100 in February
+    R = _returns(str(st), _stamp(st))
+    for k, v in AGENTS.items():  # the "usable from" amounts must match the fee rule
+        x = R[k].loc["2016":]; need = 4 * (x.orders * x.fee).sum() / x.r.sum()
+        assert 0.6 * v[4] < need <= v[4], (k, need, v[4])
