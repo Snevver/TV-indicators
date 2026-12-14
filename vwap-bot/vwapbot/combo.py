@@ -237,6 +237,27 @@ def hold_step(book_f: Path) -> list[str]:
     return done
 
 
+def usd_migrate(bk: dict, pos: dict, rows: list) -> None:
+    """Books before 2026-12-14 paid for US CFDs in euros at the buy day's rate but valued them at today's rate,
+    which counted a currency gain/loss on the whole position (a CFD only has FX on its profit). Since then the
+    dollar side is kept in bk["usd"] (minus what was paid for open US CFDs, plus closed dollar P/L).
+    Once: give the euros back at the rate they were taken at (that day's row) and owe the dollars instead."""
+    if "usd" in bk:
+        return
+    bk["usd"] = 0.0
+    for s in ETFS:
+        q, ent = pos.get(s, 0), bk.get("entry", {}).get(s)
+        if q <= 0 or not ent:
+            continue
+        fx0 = next((r["eurusd"] for r in reversed(rows) if f"BUY {q} {s}" in r.get("orders", []) and r.get("eurusd")), None)
+        if fx0 is None:
+            print(f"usd_migrate: no buy row for {q} {s}; left as it was", flush=True)
+            continue
+        bk["cash"] += q * ent / fx0
+        bk["usd"] -= q * ent
+    print(f"usd_migrate: cash EUR {bk['cash']:.2f}, usd {bk['usd']:.2f}", flush=True)
+
+
 def tt_step(book_f: Path) -> list[str]:
     """17:25 Berlin: Monday buy if DAX < 40-day average; sell from Wednesday on."""
     today = pd.Timestamp.now(tz=BER)
@@ -256,6 +277,7 @@ def tt_step(book_f: Path) -> list[str]:
             nights = (today.normalize() - pd.Timestamp(bk["tt"]["day"], tz=BER)).days if bk.get("tt") else 2
             fin = -q * p * FIN_EUR * nights / 365
             bk["cash"] += -q * p - fee - fin; bk["fees"] += fee; bk["fin"] += fin
+            bk["fin_dax"] = bk.get("fin_dax", 0.0) + fin  # DAX financing is inside realized; the dashboard must not count it twice
             done.append(f"SELL {-q} DAX")
             t0 = bk.get("tt") or {}
             pnl = -q * (p - t0.get("px", p)) - fee - fin
@@ -313,7 +335,8 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
             fin = sum(pos[s] * px[s] for s in ETFS) / fx * FIN_USD / 360 * (pd.Timestamp(today) - pd.Timestamp(bk["last"])).days
             bk["cash"] -= fin; bk["fin"] += fin
         bk["last"] = str(today)
-        value = lambda: bk["cash"] + sum(pos[s] * px[s] for s in ETFS) / fx + pos["DAX"] * dax_px
+        usd_migrate(bk, pos, json.loads(log.read_text()) if log.exists() else [])
+        value = lambda: bk["cash"] + (bk["usd"] + sum(pos[s] * px[s] for s in ETFS)) / fx + pos["DAX"] * dax_px
         orders = bk["log"]; bk["log"] = []  # DAX orders since the last row
         pre = list(orders)
         age = bk.setdefault("age", {})
@@ -333,7 +356,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
             for s, d in plan:  # sells first
                 if d:
                     q, p, fee = trade(ib, con[s], d, f"ibs:{today}")
-                    bk["cash"] -= (q * p + fee) / fx; bk["fees"] += fee / fx
+                    bk["usd"] -= q * p; bk["cash"] -= fee / fx; bk["fees"] += fee / fx  # CFD: the position's value stays in dollars
                     pos[s] += q
                     if q:
                         orders.append(f"{'SELL' if q < 0 else 'BUY'} {abs(q)} {s}")
