@@ -113,7 +113,7 @@ def _now_row(state, rows) -> list:
     if last.get("day") == today and not qty:
         return []
     fx = last.get("eurusd") or 1.08  # the bot's own IBKR rate, so cash and positions use the same rate
-    open_, tom = {}, bk["cash"]
+    open_, tom = {}, bk["cash"] + bk.get("usd", 0.0) / fx  # dollar side of the CFDs (see combo.usd_migrate)
     for s, q in qty.items():
         px = _live("EXS1.DE" if s == "DAX" else s)
         if px is None:  # no live price: the bot's own value stands
