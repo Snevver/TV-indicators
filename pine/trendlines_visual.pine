@@ -1,0 +1,89 @@
+//@version=6
+// Auto trend lines (pivot based) - VISUAL AID ONLY
+// Tested 2026-12-16 (idea from tori.trades reels, oil CL1! 4h):
+//   * Short when a rising trend line breaks  -> no better than random shorting (28 ETFs incl. oil, 2005-2026, t -5.7 net)
+//   * Buy a bounce off a rising trend line   -> worse than random entries
+//   * Buy a break of a falling trend line    -> beats random per trade, but at EUR 5k with CFD costs
+//                                                ~5-6%/yr vs S&P hold 11%/yr. FAILED "beats holding".
+// So: NO proven edge. Use this to draw lines consistently, not as buy/sell signals.
+//
+// No repainting: a pivot is only known L bars after it happens, the line is drawn then,
+// and a break is marked only on a closed bar.
+indicator("Auto trend lines (visual only)", overlay = true, max_lines_count = 100)
+
+L        = input.int(8, "Pivot length (bars each side)", minval = 2)
+showUp   = input.bool(true, "Rising support lines (from swing lows)")
+showDn   = input.bool(true, "Falling resistance lines (from swing highs)")
+showBrk  = input.bool(true, "Mark line breaks")
+colUp    = input.color(color.new(color.lime, 0), "Support colour")
+colDn    = input.color(color.new(color.red, 0), "Resistance colour")
+
+pl = ta.pivotlow(low, L, L)
+ph = ta.pivothigh(high, L, L)
+
+var float lowY1  = na
+var int   lowX1  = na
+var float lowY2  = na
+var int   lowX2  = na
+var float hiY1   = na
+var int   hiX1   = na
+var float hiY2   = na
+var int   hiX2   = na
+var line  upLine = na
+var line  dnLine = na
+var bool  upLive = false
+var bool  dnLive = false
+var float upS = na
+var float upY = na
+var int   upX = na
+var float dnS = na
+var float dnY = na
+var int   dnX = na
+
+if not na(pl)
+    lowX1 := lowX2
+    lowY1 := lowY2
+    lowX2 := bar_index - L
+    lowY2 := pl
+    if showUp and not na(lowY1) and lowY2 > lowY1
+        upLine := line.new(lowX1, lowY1, lowX2, lowY2, extend = extend.right, color = colUp, width = 1)
+        upLive := true
+        upS := (lowY2 - lowY1) / (lowX2 - lowX1)
+        upY := lowY2
+        upX := lowX2
+
+if not na(ph)
+    hiX1 := hiX2
+    hiY1 := hiY2
+    hiX2 := bar_index - L
+    hiY2 := ph
+    if showDn and not na(hiY1) and hiY2 < hiY1
+        dnLine := line.new(hiX1, hiY1, hiX2, hiY2, extend = extend.right, color = colDn, width = 1)
+        dnLive := true
+        dnS := (hiY2 - hiY1) / (hiX2 - hiX1)
+        dnY := hiY2
+        dnX := hiX2
+
+upVal = upLive ? upY + upS * (bar_index - upX) : na
+dnVal = dnLive ? dnY + dnS * (bar_index - dnX) : na
+
+brokeUp = upLive and barstate.isconfirmed and close < upVal
+brokeDn = dnLive and barstate.isconfirmed and close > dnVal
+
+if brokeUp
+    line.set_extend(upLine, extend.none)
+    line.set_x2(upLine, bar_index)
+    line.set_y2(upLine, upVal)
+    line.set_style(upLine, line.style_dashed)
+    upLive := false
+if brokeDn
+    line.set_extend(dnLine, extend.none)
+    line.set_x2(dnLine, bar_index)
+    line.set_y2(dnLine, dnVal)
+    line.set_style(dnLine, line.style_dashed)
+    dnLive := false
+
+plotshape(showBrk and brokeUp, "Support broken", shape.triangledown, location.abovebar, color.new(colUp, 0), size = size.tiny)
+plotshape(showBrk and brokeDn, "Resistance broken", shape.triangleup, location.belowbar, color.new(colDn, 0), size = size.tiny)
+alertcondition(brokeUp, "Rising trend line broken", "Rising trend line broken on {{ticker}}")
+alertcondition(brokeDn, "Falling trend line broken", "Falling trend line broken on {{ticker}}")
