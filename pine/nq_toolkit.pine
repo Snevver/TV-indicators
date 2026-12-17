@@ -9,8 +9,12 @@
 //     chart with force_overlay=true.
 //   - If the lower pane is empty/small, drag it bigger; if you only want the
 //     chart part, untick "Show Net Volume histogram".
+//   - Swing labels (HH/HL/LH/LL) appear "Swing Sensitivity" bars AFTER the swing,
+//     because a swing is only confirmed once later candles don't beat it.
+//     BOS/CHoCH and FVGs are only drawn on closed bars. Nothing repaints.
 
-indicator("NQ1! Toolkit + Net Volume", shorttitle="NQ1! Toolkit", format=format.volume, overlay=false)
+indicator("NQ1! Toolkit + Net Volume", shorttitle="NQ1! Toolkit", format=format.volume, overlay=false,
+     max_labels_count=500, max_lines_count=500, max_boxes_count=500)
 
 import TradingView/ta/8 as tvta
 
@@ -129,6 +133,7 @@ hline(0, "Zero Line", color=color.gray, linestyle=hline.style_dotted)
 grpATR = "ATR Settings"
 
 showATR      = input.bool(true, "Show ATR in Data Window", group=grpATR)
+showATRDash  = input.bool(true, "Show ATR in Dashboard", group=grpATR)
 atrLength    = input.int(14, "ATR Length", minval=1, group=grpATR)
 atrSmoothing = input.string("RMA", "ATR Smoothing", options=["RMA", "SMA", "EMA", "WMA"], group=grpATR)
 
@@ -146,13 +151,171 @@ atrValue = switch atrSmoothing
 plot(showATR ? atrValue : na, "ATR", color=color.red, display=display.data_window)
 
 //====================================================
-// 6. DASHBOARD (on the price chart)
+// 6. MARKET STRUCTURE (HH / HL / LH / LL)
+//====================================================
+grpMS = "Market Structure"
+
+showMS    = input.bool(true, "Show Market Structure labels", group=grpMS)
+swingLen  = input.int(5, "Swing Sensitivity (bars each side)", minval=1, maxval=50, group=grpMS,
+     tooltip="A swing high needs this many lower highs on BOTH sides. Higher = fewer, bigger swings. Labels appear this many bars late (that's the confirmation).")
+showHH    = input.bool(true, "Show HH", inline="hi", group=grpMS)
+showLH    = input.bool(true, "Show LH", inline="hi", group=grpMS)
+showHL    = input.bool(true, "Show HL", inline="lo", group=grpMS)
+showLL    = input.bool(true, "Show LL", inline="lo", group=grpMS)
+msBullCol = input.color(color.teal, "Bull colour", inline="mscol", group=grpMS)
+msBearCol = input.color(color.red,  "Bear colour", inline="mscol", group=grpMS)
+
+pivHigh = ta.pivothigh(high, swingLen, swingLen)
+pivLow  = ta.pivotlow(low, swingLen, swingLen)
+
+var float lastSwingHigh = na
+var float lastSwingLow  = na
+var string lastHighType = ""
+var string lastLowType  = ""
+
+if not na(pivHigh)
+    isHH = na(lastSwingHigh) or pivHigh > lastSwingHigh
+    lastHighType := isHH ? "HH" : "LH"
+    if showMS and ((isHH and showHH) or (not isHH and showLH))
+        label.new(bar_index - swingLen, pivHigh, lastHighType, style=label.style_label_down, size=size.tiny,
+             color=color.new(isHH ? msBullCol : msBearCol, 20), textcolor=color.white, force_overlay=true)
+    lastSwingHigh := pivHigh
+
+if not na(pivLow)
+    isHL = na(lastSwingLow) or pivLow > lastSwingLow
+    lastLowType := isHL ? "HL" : "LL"
+    if showMS and ((isHL and showHL) or (not isHL and showLL))
+        label.new(bar_index - swingLen, pivLow, lastLowType, style=label.style_label_up, size=size.tiny,
+             color=color.new(isHL ? msBullCol : msBearCol, 20), textcolor=color.white, force_overlay=true)
+    lastSwingLow := pivLow
+
+structureText = lastHighType == "HH" and lastLowType == "HL" ? "HH + HL (UP)" :
+     lastHighType == "LH" and lastLowType == "LL" ? "LH + LL (DOWN)" :
+     lastHighType == "" or lastLowType == "" ? "NO DATA" : lastHighType + " + " + lastLowType + " (MIXED)"
+structureBg = structureText == "HH + HL (UP)" ? color.new(color.green, 65) :
+     structureText == "LH + LL (DOWN)" ? color.new(color.red, 65) : color.gray
+
+//====================================================
+// 7. BOS / CHoCH (close beyond the last confirmed swing)
+//====================================================
+grpBOS = "BOS / CHoCH"
+
+showBOS   = input.bool(true, "Show BOS (Break of Structure)", group=grpBOS,
+     tooltip="BOS = close breaks the last swing in the SAME direction as the current trend (continuation).")
+showCHoCH = input.bool(true, "Show CHoCH (Change of Character)", group=grpBOS,
+     tooltip="CHoCH = close breaks the last swing AGAINST the current trend (first sign of a turn).")
+bosBullCol = input.color(color.teal, "Bull colour", inline="boscol", group=grpBOS)
+bosBearCol = input.color(color.red,  "Bear colour", inline="boscol", group=grpBOS)
+
+// Uses the same swings (and Swing Sensitivity) as Market Structure.
+var float shLevel = na
+var int   shBar   = na
+var bool  shBroken = true
+var float slLevel = na
+var int   slBar   = na
+var bool  slBroken = true
+var int   msTrend = 0   // 1 = bullish, -1 = bearish, 0 = unknown
+
+if not na(pivHigh)
+    shLevel  := pivHigh
+    shBar    := bar_index - swingLen
+    shBroken := false
+if not na(pivLow)
+    slLevel  := pivLow
+    slBar    := bar_index - swingLen
+    slBroken := false
+
+drawBreak(int fromBar, float level, string txt, color col, bool isUp) =>
+    line.new(fromBar, level, bar_index, level, color=col, style=line.style_dashed, width=1, force_overlay=true)
+    label.new(int(math.round((fromBar + bar_index) / 2)), level, txt, style=isUp ? label.style_label_down : label.style_label_up,
+         color=color.new(color.black, 100), textcolor=col, size=size.tiny, force_overlay=true)
+
+if barstate.isconfirmed
+    if not shBroken and close > shLevel
+        isChoch = msTrend == -1
+        if (isChoch and showCHoCH) or (not isChoch and showBOS)
+            drawBreak(shBar, shLevel, isChoch ? "CHoCH" : "BOS", bosBullCol, true)
+        shBroken := true
+        msTrend  := 1
+    if not slBroken and close < slLevel
+        isChoch = msTrend == 1
+        if (isChoch and showCHoCH) or (not isChoch and showBOS)
+            drawBreak(slBar, slLevel, isChoch ? "CHoCH" : "BOS", bosBearCol, false)
+        slBroken := true
+        msTrend  := -1
+
+bosText = msTrend == 1 ? "BULLISH" : msTrend == -1 ? "BEARISH" : "NO BREAK YET"
+bosBg   = msTrend == 1 ? color.new(color.green, 65) : msTrend == -1 ? color.new(color.red, 65) : color.gray
+
+//====================================================
+// 8. FAIR VALUE GAPS (3-candle gaps)
+//====================================================
+grpFVG = "Fair Value Gaps"
+
+showBullFVG   = input.bool(true, "Show Bullish FVGs", group=grpFVG)
+showBearFVG   = input.bool(true, "Show Bearish FVGs", group=grpFVG)
+fvgExtendMode = input.string("Until filled", "Extend boxes", options=["Until filled", "Fixed bars"], group=grpFVG)
+fvgExtendBars = input.int(20, "Fixed bars (if 'Fixed bars')", minval=1, maxval=500, group=grpFVG)
+fvgRemoveFill = input.bool(true, "Remove FVG once filled", group=grpFVG,
+     tooltip="Filled = price traded all the way through the gap. Off = the box stays but stops extending.")
+fvgMinATR     = input.float(0.1, "Minimum gap size (x ATR)", minval=0, step=0.05, group=grpFVG,
+     tooltip="Gaps smaller than this fraction of ATR are ignored. 0 = show every gap.")
+fvgMaxKeep    = input.int(20, "Max open FVGs per side", minval=1, maxval=200, group=grpFVG)
+fvgBullCol    = input.color(color.new(color.teal, 80), "Bull colour", inline="fvgcol", group=grpFVG)
+fvgBearCol    = input.color(color.new(color.red, 80),  "Bear colour", inline="fvgcol", group=grpFVG)
+
+var array<box> bullFVGs = array.new<box>()
+var array<box> bearFVGs = array.new<box>()
+
+minGap   = fvgMinATR * nz(atrValue)
+bullGap  = low - high[2]     // candle 3 low above candle 1 high
+bearGap  = low[2] - high     // candle 3 high below candle 1 low
+fvgRight = fvgExtendMode == "Until filled" ? bar_index : bar_index + fvgExtendBars
+
+if barstate.isconfirmed
+    if showBullFVG and bullGap > 0 and bullGap >= minGap
+        bullFVGs.push(box.new(bar_index - 2, low, fvgRight, high[2], border_color=na, bgcolor=fvgBullCol, force_overlay=true))
+        if bullFVGs.size() > fvgMaxKeep
+            box.delete(bullFVGs.shift())
+    if showBearFVG and bearGap > 0 and bearGap >= minGap
+        bearFVGs.push(box.new(bar_index - 2, low[2], fvgRight, high, border_color=na, bgcolor=fvgBearCol, force_overlay=true))
+        if bearFVGs.size() > fvgMaxKeep
+            box.delete(bearFVGs.shift())
+
+// Update open gaps: filled -> remove (or freeze); otherwise keep extending.
+if bullFVGs.size() > 0
+    for i = bullFVGs.size() - 1 to 0
+        b = bullFVGs.get(i)
+        if low <= b.get_bottom()
+            if fvgRemoveFill
+                b.delete()
+            else
+                b.set_right(bar_index)
+            bullFVGs.remove(i)
+        else if fvgExtendMode == "Until filled"
+            b.set_right(bar_index)
+
+if bearFVGs.size() > 0
+    for i = bearFVGs.size() - 1 to 0
+        b = bearFVGs.get(i)
+        if high >= b.get_top()
+            if fvgRemoveFill
+                b.delete()
+            else
+                b.set_right(bar_index)
+            bearFVGs.remove(i)
+        else if fvgExtendMode == "Until filled"
+            b.set_right(bar_index)
+
+//====================================================
+// 9. DASHBOARD (on the price chart)
 //====================================================
 grpDashboard = "Dashboard"
 
 showDashboard = input.bool(true, "Show Trend Dashboard", group=grpDashboard)
+showMSDash    = input.bool(true, "Show Structure + BOS rows", group=grpDashboard)
 
-var table dashboard = table.new(position.top_right, 2, 6, border_width=1, force_overlay=true)
+var table dashboard = table.new(position.top_right, 2, 8, border_width=1, force_overlay=true)
 
 textCol = color.white
 rowBg   = color.new(color.black, 20)
@@ -178,23 +341,36 @@ dailyText = not timeframe.isintraday ? "INTRADAY ONLY" :
 atrText = str.tostring(atrValue, format.mintick)
 
 if barstate.islast
+    table.clear(dashboard, 0, 0, 1, 7)
     if showDashboard
         table.cell(dashboard, 0, 0, "NQ1! TOOLKIT", bgcolor=color.black, text_color=textCol)
         table.cell(dashboard, 1, 0, "STATUS",       bgcolor=color.black, text_color=textCol)
+        row = 1
 
-        table.cell(dashboard, 0, 1, "EMA Trend", bgcolor=rowBg, text_color=textCol)
-        table.cell(dashboard, 1, 1, trendText,   bgcolor=trendBg, text_color=textCol)
+        table.cell(dashboard, 0, row, "EMA Trend", bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, row, trendText,   bgcolor=trendBg, text_color=textCol)
+        row += 1
 
-        table.cell(dashboard, 0, 2, "VWAP",   bgcolor=rowBg, text_color=textCol)
-        table.cell(dashboard, 1, 2, vwapText, bgcolor=vwapBg, text_color=textCol)
+        table.cell(dashboard, 0, row, "VWAP",   bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, row, vwapText, bgcolor=vwapBg, text_color=textCol)
+        row += 1
 
-        table.cell(dashboard, 0, 3, dashVolumeMode == "Session total" ? "Net Vol (session)" : "Net Vol (bar)", bgcolor=rowBg, text_color=textCol)
-        table.cell(dashboard, 1, 3, volumeText, bgcolor=volumeBg, text_color=textCol)
+        table.cell(dashboard, 0, row, dashVolumeMode == "Session total" ? "Net Vol (session)" : "Net Vol (bar)", bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, row, volumeText, bgcolor=volumeBg, text_color=textCol)
+        row += 1
 
-        table.cell(dashboard, 0, 4, "Daily Levels", bgcolor=rowBg, text_color=textCol)
-        table.cell(dashboard, 1, 4, dailyText,      bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 0, row, "Daily Levels", bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, row, dailyText,      bgcolor=rowBg, text_color=textCol)
+        row += 1
 
-        table.cell(dashboard, 0, 5, "ATR " + str.tostring(atrLength), bgcolor=rowBg, text_color=textCol)
-        table.cell(dashboard, 1, 5, atrText,                          bgcolor=rowBg, text_color=textCol)
-    else
-        table.clear(dashboard, 0, 0, 1, 5)
+        if showMSDash
+            table.cell(dashboard, 0, row, "Structure",    bgcolor=rowBg, text_color=textCol)
+            table.cell(dashboard, 1, row, structureText,  bgcolor=structureBg, text_color=textCol)
+            row += 1
+            table.cell(dashboard, 0, row, "Last BOS/CHoCH", bgcolor=rowBg, text_color=textCol)
+            table.cell(dashboard, 1, row, bosText,          bgcolor=bosBg, text_color=textCol)
+            row += 1
+
+        if showATRDash
+            table.cell(dashboard, 0, row, "ATR " + str.tostring(atrLength), bgcolor=rowBg, text_color=textCol)
+            table.cell(dashboard, 1, row, atrText,                          bgcolor=rowBg, text_color=textCol)
