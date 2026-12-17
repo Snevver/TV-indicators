@@ -42,6 +42,8 @@ def build(state: Path, price: Callable[[str], Optional[float]] = live_price) -> 
     rows = [r for r in json.loads((state / "ibs.json").read_text()) if not r.get("live")] if (state / "ibs.json").exists() else []
     last = rows[-1] if rows else {}
 
+    import pandas as pd
+    from .combo import NY, days_held  # same day count as the bot's 5-day exit
     fx = price("EURUSD=X") or last.get("eurusd")  # USD per EUR
     positions = []
     for s, q in (last.get("qty") or {}).items():
@@ -49,7 +51,7 @@ def build(state: Path, price: Callable[[str], Optional[float]] = live_price) -> 
             continue
         positions.append({"symbol": s, "qty": q, "currency": "USD", "entry": bk.get("entry", {}).get(s),
                           "entry_fee_eur": round(bk.get("entry_fee", {}).get(s, 0.0), 4),
-                          "price": price(s), "days_held": bk.get("age", {}).get(s)})
+                          "price": price(s), "days_held": days_held(bk, s, pd.Timestamp.now(tz=NY).date()) if s in bk.get("age", {}) else None})
     tt = bk.get("tt")
     if tt:  # Turnaround Tuesday DAX leg (EXS1 CFD, euros)
         positions.append({"symbol": "DAX (EXS1)", "qty": tt["qty"], "currency": "EUR", "entry": tt["px"],

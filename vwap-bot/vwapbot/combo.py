@@ -383,9 +383,8 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
             if pos[s] <= 0: age.pop(s)
         if bk.get("age_day") != str(today):  # a retry on the same day never counts twice
             for s in ETFS:
-                if pos[s] > 0:  # trading days held, counting today; days the bot missed (outage) count too
-                    gap = len(pd.bdate_range(bk["age_day"], today)) - 1 if bk.get("age_day") and s in age else 1
-                    age[s] = age.get(s, 0) + max(gap, 1)
+                if pos[s] > 0:
+                    age[s] = days_held(bk, s, today)
             bk["age_day"] = str(today)
         sells, buys = decide(age, val, rng)
         plan = [(s, -pos[s]) for s in sells]
@@ -430,6 +429,14 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
     rows = [r for r in rows if r["day"] != row["day"]] + [row]
     log.write_text(json.dumps(rows, indent=1))
     return row
+
+
+def days_held(bk: dict, s: str, today) -> int:
+    """Trading days held, counting today. Weekdays the bot missed (an outage) count too. Same number the dashboard shows."""
+    age, last = bk.get("age", {}), bk.get("age_day")
+    if s not in age or not last:
+        return age.get(s, 0) + 1
+    return age[s] + max(len(pd.bdate_range(last, today)) - 1, 0)
 
 
 def is_network(e: BaseException) -> bool:
@@ -520,6 +527,8 @@ if __name__ == "__main__":  # self-checks
     assert is_network(urllib.error.URLError("timed out")) and is_network(TimeoutError()) and is_network(ConnectionRefusedError()) and is_network(H(503)) and is_network(H(429))
     assert not is_network(H(401)) and not is_network(AssertionError("hard cap")) and not is_network(KeyError("x"))
     assert should_page(False, 0, False) and not should_page(True, 9, False) and should_page(True, 10, False) and should_page(True, 2, True) and not should_page(True, 1, True)
+    B = {"age": {"SPY": 2}, "age_day": "2026-12-14"}
+    assert days_held(B, "SPY", pd.Timestamp("2026-12-17").date()) == 5 and days_held(B, "SPY", pd.Timestamp("2026-12-14").date()) == 2 and days_held(B, "QQQ", None) == 1
     W = lambda t: ny_window(pd.Timestamp(t, tz=NY))
     assert W("2026-12-11 15:50") and W("2026-11-27 12:50") and not W("2026-12-12 15:50") and not W("2026-12-11 03:00")
     R = {s: .02 for s in ETFS}
