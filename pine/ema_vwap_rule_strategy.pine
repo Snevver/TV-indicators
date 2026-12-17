@@ -1,0 +1,104 @@
+//@version=6
+// ============================================================================
+// algo.jan "EMA VWAP" rule: Strategy Tester version
+// ----------------------------------------------------------------------------
+// Same rule and same fills as pine/ema_vwap_rule.pine (the marker indicator):
+//   LONG  when EMA > VWAP and a candle closes above the EMA
+//   SHORT when EMA < VWAP and a candle closes below the EMA
+//   EXIT  on a close back through the EMA (filled at the next bar's open)
+//   After one winning trade, no more trades that day.
+//   With the session filter on: flat at the close of the session's last bar.
+// Orders are decided on the closed bar and fill at the next bar's open
+// (process_orders_on_close = false), so nothing here repaints.
+//
+// COSTS: set them in the Strategy Tester's Properties tab (TradingView only
+// lets commission and slippage be set there, not as script inputs).
+//   Defaults: commission 0.02% per order (= 4 bp round trip, what our test used
+//   for indices/QQQ/gold) and 0 ticks slippage. Use 0.04% for EUR/USD, 0.10%
+//   for BTC. Sizing: 100% of equity per trade, no leverage.
+//
+// OUR TEST OF THIS RULE (Dec 2026, 1,824 variants): NOT profitable after
+// costs. Best net t-stat 1.2 (we need 3+), no variant reached a 50% win rate,
+// 2023-26 best about +0.01% per trade. A good-looking Strategy Tester result
+// on one symbol and timeframe is most likely luck: check other symbols,
+// other timeframes and the years before 2023 before believing it.
+// ============================================================================
+strategy("algo.jan EMA VWAP rule - Strategy Tester (study only)", shorttitle = "EMA VWAP rule ST", overlay = true,
+     initial_capital = 10000, currency = currency.NONE,
+     default_qty_type = strategy.percent_of_equity, default_qty_value = 100,
+     commission_type = strategy.commission.percent, commission_value = 0.02, slippage = 0,
+     pyramiding = 0, process_orders_on_close = false, calc_on_every_tick = false)
+
+// ---- Inputs ----------------------------------------------------------------
+grpR = "Rule"
+emaLen    = input.int(9, "EMA length", options = [9, 20, 50], group = grpR)
+trigger   = input.string("Close crosses EMA", "Entry trigger", options = ["Close crosses EMA", "Setup turns on"], group = grpR, tooltip = "Close crosses EMA: the previous close was on the other side of the EMA.\nSetup turns on: the EMA/VWAP + close condition is true now and was not true on the previous bar.")
+useLong   = input.bool(true, "Take longs", group = grpR)
+useShort  = input.bool(true, "Take shorts", group = grpR)
+doneMode  = input.string("After a winning trade", "Done for the day", options = ["After a winning trade", "After any trade", "Never"], group = grpR)
+
+grpS = "Session"
+useSess = input.bool(true, "Only trade inside the session, flat at its end", group = grpS, tooltip = "Turn off for 24h markets like BTC. The day then starts at midnight in the time zone below.")
+sess    = input.session("0930-1600", "Session (must not cross midnight)", group = grpS)
+tz      = input.string("America/New_York", "Time zone", group = grpS)
+
+grpT = "Test window"
+fromTime  = input.time(timestamp("01 Jan 2000 00:00 +0000"), "Trade from", group = grpT)
+toTime    = input.time(timestamp("31 Dec 2099 00:00 +0000"), "Trade until", group = grpT)
+showNote  = input.bool(true, "Show 'not profitable' note", group = grpT)
+
+// ---- Session, EMA, VWAP ----------------------------------------------------
+d         = dayofmonth(time, tz)
+newDay    = d != d[1]
+inSess    = useSess ? not na(time(timeframe.period, sess, tz)) : true
+endH      = int(str.tonumber(str.substring(sess, 5, 7)))
+endM      = int(str.tonumber(str.substring(sess, 7, 9)))
+sessEnd   = timestamp(tz, year(time, tz), month(time, tz), d, endH, endM)
+lastBar   = useSess and inSess and time_close >= sessEnd
+sessStart = useSess ? (inSess and (not inSess[1] or newDay)) : newDay
+
+ema  = ta.ema(close, emaLen)
+vwap = ta.vwap(hlc3, sessStart)
+
+upSet  = ema > vwap and close > ema
+dnSet  = ema < vwap and close < ema
+upTrig = trigger == "Close crosses EMA" ? close[1] <= ema[1] : not upSet[1]
+dnTrig = trigger == "Close crosses EMA" ? close[1] >= ema[1] : not dnSet[1]
+canStart = inSess and inSess[1] and not newDay and not lastBar and time >= fromTime and time <= toTime
+
+// ---- Done for the day ------------------------------------------------------
+var bool done = false
+var int  seen = 0
+// book trades that closed since the last bar (exits fill at this bar's open)
+if strategy.closedtrades > seen
+    for i = seen to strategy.closedtrades - 1
+        p = strategy.closedtrades.profit(i)
+        if doneMode == "After any trade" or (doneMode == "After a winning trade" and p > 0)
+            done := true
+    seen := strategy.closedtrades
+if newDay
+    done := false
+
+// ---- Orders (decided on the closed bar) ------------------------------------
+pos = strategy.position_size > 0 ? 1 : strategy.position_size < 0 ? -1 : 0
+if barstate.isconfirmed
+    if pos != 0
+        if lastBar
+            strategy.close_all(comment = "Session end", immediately = true)
+        else if pos == 1 and close < ema
+            strategy.close("Long", comment = "EXIT")
+        else if pos == -1 and close > ema
+            strategy.close("Short", comment = "EXIT")
+    else if not done and canStart
+        if useLong and upSet and upTrig
+            strategy.entry("Long", strategy.long, comment = "BUY")
+        else if useShort and dnSet and dnTrig
+            strategy.entry("Short", strategy.short, comment = "SELL")
+
+// ---- Drawing ---------------------------------------------------------------
+plot(ema, "EMA", color = color.new(#ff9800, 0), linewidth = 2)
+plot(vwap, "VWAP", color = color.new(#7e57c2, 0), linewidth = 2, style = plot.style_linebr)
+
+var table note = table.new(position.bottom_right, 1, 1, bgcolor = color.new(#111111, 10))
+if barstate.islast and showNote
+    table.cell(note, 0, 0, "algo.jan EMA VWAP rule. Our test (1,824 variants): NOT profitable after costs,\nbest t 1.2, 2023-26 ~ +0.01%/trade. Study only, not a trading signal.", text_color = color.new(#ffb74d, 0), text_size = size.small)
