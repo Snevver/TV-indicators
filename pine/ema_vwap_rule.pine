@@ -1,0 +1,186 @@
+//@version=6
+// ============================================================================
+// algo.jan "EMA VWAP" rule: BUY / SELL / EXIT markers + live scorecard
+// ----------------------------------------------------------------------------
+// Rule, rebuilt from the reel's captions (EMA length, market and timeframe
+// were never stated, so they are inputs here):
+//   LONG  when the EMA is above the VWAP and a candle closes above the EMA
+//   SHORT when the EMA is below the VWAP and a candle closes below the EMA
+//   EXIT  when a candle closes back through the EMA
+//   After one winning trade, no more trades that day.
+//
+// How the markers work (non-repainting):
+//   * A signal is only decided once its bar has closed (barstate.isconfirmed).
+//   * The BUY / SELL label sits on the NEXT bar, filled at that bar's open:
+//     that is the first price you could really have traded at.
+//   * EXIT on a close through the EMA is also filled at the next bar's open.
+//   * With the session filter on, an open trade is closed at the close of the
+//     last bar of the session (no overnight holds), as in our test.
+//   * VWAP is anchored to the start of each session (or each day if the
+//     session filter is off). The symbol needs real volume (stocks, ETFs,
+//     futures); on CFDs/forex without volume the VWAP is not meaningful.
+//
+// OUR TEST OF THIS RULE (Dec 2026, 1,824 variants: SPX/NDX/QQQ/gold/DAX/
+// EURUSD/BTC, 1m-1h, EMA 9/20/50): NOT profitable after costs.
+//   Best net t-stat 1.2 (we need 3+). No variant reached a 50% win rate
+//   (typical 25-35%). In the reel's own window, 2023-26, the best variant made
+//   about +0.01% per trade. The markers are for STUDY, not a trading signal.
+//
+// Use it on an intraday chart (e.g. QQQ 5m / 15m). The scorecard counts every
+// trade on the chart, after the cost you set.
+// ============================================================================
+indicator("algo.jan EMA VWAP rule (study only, no proven edge)", shorttitle = "EMA VWAP rule", overlay = true, max_labels_count = 500)
+
+// ---- Inputs ----------------------------------------------------------------
+grpR = "Rule"
+emaLen    = input.int(9, "EMA length", options = [9, 20, 50], group = grpR, tooltip = "Not stated in the reel. We tested 9, 20 and 50; none was profitable.")
+trigger   = input.string("Close crosses EMA", "Entry trigger", options = ["Close crosses EMA", "Setup turns on"], group = grpR, tooltip = "Close crosses EMA: the previous close was on the other side of the EMA.\nSetup turns on: the EMA/VWAP + close condition is true now and was not true on the previous bar.")
+useLong   = input.bool(true, "Take longs", group = grpR)
+useShort  = input.bool(true, "Take shorts", group = grpR)
+doneMode  = input.string("After a winning trade", "Done for the day", options = ["After a winning trade", "After any trade", "Never"], group = grpR)
+
+grpS = "Session"
+useSess = input.bool(true, "Only trade inside the session, flat at its end", group = grpS, tooltip = "Turn off for 24h markets like BTC. The day then starts at midnight in the time zone below.")
+sess    = input.session("0930-1600", "Session (must not cross midnight)", group = grpS)
+tz      = input.string("America/New_York", "Time zone", group = grpS)
+
+grpC = "Scorecard"
+costBps   = input.float(2.0, "Cost per side (basis points)", minval = 0, step = 0.5, group = grpC, tooltip = "Our test used 4 bp round trip (2 per side) for indices, QQQ and gold; 8 for EUR/USD; 20 for BTC.")
+fromTime  = input.time(timestamp("01 Jan 2000 00:00 +0000"), "Count trades from", group = grpC)
+showTable = input.bool(true, "Show scorecard", group = grpC)
+showLines = input.bool(true, "Show EMA and VWAP", group = grpC)
+
+// ---- Scorecard object ------------------------------------------------------
+type Book
+    int   trades    = 0
+    int   wins      = 0
+    float sumNet    = 0.0
+    float grossWin  = 0.0
+    float grossLoss = 0.0
+
+// net result of one trade in %, after costs on both sides
+netPct(int side, float ep, float xp) =>
+    side * (xp / ep - 1.0) * 100.0 - 2.0 * costBps / 100.0
+
+method add(Book b, float r, bool counted) =>
+    if counted
+        b.trades += 1
+        b.sumNet += r
+        if r > 0
+            b.wins     += 1
+            b.grossWin += r
+        else
+            b.grossLoss -= r
+    r
+
+exitLabel(int side, float r, string why) =>
+    txt = "EXIT " + (r >= 0 ? "+" : "") + str.tostring(r, "#.##") + "%" + (why == "" ? "" : "\n" + why)
+    label.new(bar_index, side == 1 ? high : low, txt, yloc = side == 1 ? yloc.abovebar : yloc.belowbar, style = side == 1 ? label.style_label_down : label.style_label_up, color = r > 0 ? color.new(#2e7d32, 0) : color.new(#616161, 0), textcolor = color.white, size = size.small)
+
+stopsForDay(float r) =>
+    doneMode == "After any trade" or (doneMode == "After a winning trade" and r > 0)
+
+// ---- Session, EMA, VWAP ----------------------------------------------------
+d         = dayofmonth(time, tz)
+newDay    = d != d[1]
+inSess    = useSess ? not na(time(timeframe.period, sess, tz)) : true
+endH      = int(str.tonumber(str.substring(sess, 5, 7)))
+endM      = int(str.tonumber(str.substring(sess, 7, 9)))
+sessEnd   = timestamp(tz, year(time, tz), month(time, tz), d, endH, endM)
+lastBar   = useSess and inSess and time_close >= sessEnd
+sessStart = useSess ? (inSess and (not inSess[1] or newDay)) : newDay
+
+ema  = ta.ema(close, emaLen)
+vwap = ta.vwap(hlc3, sessStart)
+
+upSet  = ema > vwap and close > ema
+dnSet  = ema < vwap and close < ema
+upTrig = trigger == "Close crosses EMA" ? close[1] <= ema[1] : not upSet[1]
+dnTrig = trigger == "Close crosses EMA" ? close[1] >= ema[1] : not dnSet[1]
+// need a previous bar in the same session, and never open on the session's last bar
+canStart = inSess and inSess[1] and not newDay and not lastBar
+
+// ---- Trade state -----------------------------------------------------------
+var Book  bk          = Book.new()
+var int   pos         = 0       // 1 long, -1 short, 0 flat
+var float entryPx     = na
+var int   pending     = 0       // side to open at this bar's open
+var bool  pendingExit = false
+var bool  done        = false
+
+bool longSig  = false
+bool shortSig = false
+bool exitSig  = false
+
+// 1) fill the previous bar's exit at this bar's open
+if pendingExit and pos != 0
+    r = bk.add(netPct(pos, entryPx, open), time >= fromTime)
+    exitLabel(pos, r, "")
+    if stopsForDay(r)
+        done := true
+    pos := 0
+pendingExit := false
+
+// 2) a new day resets "done for the day"
+if newDay
+    done := false
+
+// 3) fill the previous bar's entry at this bar's open
+if pending != 0
+    pos     := pending
+    entryPx := open
+    label.new(bar_index, pos == 1 ? low : high, (pos == 1 ? "BUY\n" : "SELL\n") + str.tostring(open, format.mintick), yloc = pos == 1 ? yloc.belowbar : yloc.abovebar, style = pos == 1 ? label.style_label_up : label.style_label_down, color = pos == 1 ? color.new(#1565c0, 0) : color.new(#c62828, 0), textcolor = color.white, size = size.small)
+    pending := 0
+
+// 4) decide on the closed bar only
+if barstate.isconfirmed
+    if pos != 0
+        if lastBar
+            r = bk.add(netPct(pos, entryPx, close), time >= fromTime)
+            exitLabel(pos, r, "session end")
+            if stopsForDay(r)
+                done := true
+            pos := 0
+        else if (pos == 1 and close < ema) or (pos == -1 and close > ema)
+            pendingExit := true
+            exitSig     := true
+    else if not done and canStart
+        if useLong and upSet and upTrig
+            pending := 1
+            longSig := true
+        else if useShort and dnSet and dnTrig
+            pending  := -1
+            shortSig := true
+
+// ---- Drawing ---------------------------------------------------------------
+plot(showLines ? ema : na, "EMA", color = color.new(#ff9800, 0), linewidth = 2)
+plot(showLines ? vwap : na, "VWAP", color = color.new(#7e57c2, 0), linewidth = 2, style = plot.style_linebr)
+bgcolor(done and inSess ? color.new(color.gray, 92) : na, title = "Done for the day")
+
+alertcondition(longSig, "EMA VWAP: long signal", "EMA VWAP rule: long signal on {{ticker}}, entry at the next bar's open (study only)")
+alertcondition(shortSig, "EMA VWAP: short signal", "EMA VWAP rule: short signal on {{ticker}}, entry at the next bar's open (study only)")
+alertcondition(exitSig, "EMA VWAP: exit signal", "EMA VWAP rule: exit signal on {{ticker}}, out at the next bar's open (study only)")
+
+// ---- Scorecard table -------------------------------------------------------
+var table tb = table.new(position.top_right, 2, 9, bgcolor = color.new(#111111, 10), border_color = color.new(#444444, 0), border_width = 1)
+cell(int row, string k, string v, color vc) =>
+    table.cell(tb, 0, row, k, text_color = color.new(#bbbbbb, 0), text_size = size.small, text_halign = text.align_left)
+    table.cell(tb, 1, row, v, text_color = vc, text_size = size.small, text_halign = text.align_right)
+
+if barstate.islast and showTable
+    n      = bk.trades
+    wr     = n > 0 ? 100.0 * bk.wins / n : na
+    avg    = n > 0 ? bk.sumNet / n : na
+    pf     = bk.grossLoss > 0 ? bk.grossWin / bk.grossLoss : na
+    netCol = bk.sumNet >= 0 ? color.new(#66bb6a, 0) : color.new(#ef5350, 0)
+    table.cell(tb, 0, 0, "EMA " + str.tostring(emaLen) + " / VWAP rule", text_color = color.white, text_size = size.small)
+    table.merge_cells(tb, 0, 0, 1, 0)
+    cell(1, "Trades", str.tostring(n), color.white)
+    cell(2, "Win rate", na(wr) ? "-" : str.tostring(wr, "#.0") + "%", color.white)
+    cell(3, "Net result (sum)", str.tostring(bk.sumNet, "#.##") + "%", netCol)
+    cell(4, "Avg per trade", na(avg) ? "-" : str.tostring(avg * 100, "#.0") + " bp", netCol)
+    cell(5, "Profit factor", na(pf) ? "-" : str.tostring(pf, "#.00"), color.white)
+    cell(6, "Cost per side", str.tostring(costBps, "#.0") + " bp", color.white)
+    cell(7, "Now", pos == 1 ? "LONG " + str.tostring(netPct(1, entryPx, close), "#.##") + "%" : pos == -1 ? "SHORT " + str.tostring(netPct(-1, entryPx, close), "#.##") + "%" : done ? "done for today" : "flat", color.white)
+    table.cell(tb, 0, 8, "Our test: NOT profitable after costs\n(best t 1.2; 2023-26 ~ +0.01%/trade).\nStudy only, not a trading signal.", text_color = color.new(#ffb74d, 0), text_size = size.small)
+    table.merge_cells(tb, 0, 8, 1, 8)
