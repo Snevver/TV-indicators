@@ -1,0 +1,200 @@
+//@version=6
+// NQ1! All-in-One Toolkit + Net Volume (one script)
+// Visual tool only. Not a tested trading edge.
+//
+// How it works:
+//   - The script lives in its own lower pane (overlay=false) and draws the
+//     Net Volume histogram there.
+//   - VWAP, bands, EMAs, PDH/PDL and the dashboard are pushed onto the price
+//     chart with force_overlay=true.
+//   - If the lower pane is empty/small, drag it bigger; if you only want the
+//     chart part, untick "Show Net Volume histogram".
+
+indicator("NQ1! Toolkit + Net Volume", shorttitle="NQ1! Toolkit", format=format.volume, overlay=false)
+
+import TradingView/ta/8 as tvta
+
+//====================================================
+// 1. VWAP
+//====================================================
+grpVWAP = "VWAP Settings"
+
+showVWAP      = input.bool(true, "Show VWAP", group=grpVWAP)
+showBands     = input.bool(true, "Show VWAP Bands", group=grpVWAP)
+vwapSource    = input.source(hlc3, "VWAP Source", group=grpVWAP)
+bandMode      = input.string("Standard Deviation", "Band Calculation", options=["Standard Deviation", "Percentage"], group=grpVWAP)
+showBand1     = input.bool(true, "Show Band 1", group=grpVWAP)
+bandMult1     = input.float(1.0, "Band 1 Multiplier", minval=0, step=0.5, group=grpVWAP)
+showBand2     = input.bool(false, "Show Band 2", group=grpVWAP)
+bandMult2     = input.float(2.0, "Band 2 Multiplier", minval=0, step=0.5, group=grpVWAP)
+showBand3     = input.bool(false, "Show Band 3", group=grpVWAP)
+bandMult3     = input.float(3.0, "Band 3 Multiplier", minval=0, step=0.5, group=grpVWAP)
+// A daily VWAP on a daily chart resets every bar (= just hlc3), so hide it there by default.
+hideVWAPDaily = input.bool(true, "Hide VWAP on Daily or Higher", group=grpVWAP)
+
+newSession = timeframe.change("D")
+[vwapValue, vwapUpper, vwapLower] = ta.vwap(vwapSource, newSession, 1)
+
+stdevDistance = vwapUpper - vwapValue
+bandBasis     = bandMode == "Standard Deviation" ? stdevDistance : vwapValue * 0.01
+
+upper1 = vwapValue + bandBasis * bandMult1
+lower1 = vwapValue - bandBasis * bandMult1
+upper2 = vwapValue + bandBasis * bandMult2
+lower2 = vwapValue - bandBasis * bandMult2
+upper3 = vwapValue + bandBasis * bandMult3
+lower3 = vwapValue - bandBasis * bandMult3
+
+vwapVisible = showVWAP and not (hideVWAPDaily and timeframe.isdwm)
+b1 = vwapVisible and showBands and showBand1
+b2 = vwapVisible and showBands and showBand2
+b3 = vwapVisible and showBands and showBand3
+
+plot(vwapVisible ? vwapValue : na, "VWAP", color=color.blue, linewidth=2, force_overlay=true)
+
+pU1 = plot(b1 ? upper1 : na, "VWAP Upper 1", color=color.green, force_overlay=true)
+pL1 = plot(b1 ? lower1 : na, "VWAP Lower 1", color=color.green, force_overlay=true)
+fill(pU1, pL1, color=color.new(color.green, 92), title="VWAP Band 1 Fill")
+
+pU2 = plot(b2 ? upper2 : na, "VWAP Upper 2", color=color.olive, force_overlay=true)
+pL2 = plot(b2 ? lower2 : na, "VWAP Lower 2", color=color.olive, force_overlay=true)
+fill(pU2, pL2, color=color.new(color.olive, 94), title="VWAP Band 2 Fill")
+
+pU3 = plot(b3 ? upper3 : na, "VWAP Upper 3", color=color.teal, force_overlay=true)
+pL3 = plot(b3 ? lower3 : na, "VWAP Lower 3", color=color.teal, force_overlay=true)
+fill(pU3, pL3, color=color.new(color.teal, 95), title="VWAP Band 3 Fill")
+
+//====================================================
+// 2. EMAs
+//====================================================
+grpEMA = "EMA Settings"
+
+showEMA9  = input.bool(true, "Show EMA 9", group=grpEMA)
+showEMA21 = input.bool(true, "Show EMA 21", group=grpEMA)
+emaSource = input.source(close, "EMA Source", group=grpEMA)
+
+ema9  = ta.ema(emaSource, 9)
+ema21 = ta.ema(emaSource, 21)
+
+// EMA 9 was the same blue as VWAP; now purple so you can tell them apart.
+plot(showEMA9  ? ema9  : na, "EMA 9",  color=color.purple, linewidth=2, force_overlay=true)
+plot(showEMA21 ? ema21 : na, "EMA 21", color=color.orange, linewidth=2, force_overlay=true)
+
+//====================================================
+// 3. PREVIOUS DAY HIGH / LOW (non-repainting: [1] + lookahead_on)
+//====================================================
+grpDaily = "Previous Day Levels"
+
+showPDH = input.bool(true, "Show Previous Day High", group=grpDaily)
+showPDL = input.bool(true, "Show Previous Day Low", group=grpDaily)
+
+[previousDayHigh, previousDayLow] = request.security(syminfo.tickerid, "D", [high[1], low[1]], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+
+plot(showPDH and timeframe.isintraday ? previousDayHigh : na, "Previous Day High (PDH)", color=color.red,  linewidth=2, style=plot.style_stepline, force_overlay=true)
+plot(showPDL and timeframe.isintraday ? previousDayLow  : na, "Previous Day Low (PDL)",  color=color.lime, linewidth=2, style=plot.style_stepline, force_overlay=true)
+
+//====================================================
+// 4. NET VOLUME (lower pane)
+//====================================================
+grpVolume = "Net Volume Settings"
+
+showNetVolume          = input.bool(true, "Show Net Volume histogram", group=grpVolume)
+showNetVolumeDashboard = input.bool(true, "Show Net Volume in Dashboard", group=grpVolume)
+dashVolumeMode         = input.string("Session total", "Dashboard Net Volume", options=["Session total", "Current bar"], group=grpVolume,
+     tooltip="Session total = sum of net volume since today's session start. Current bar flips back and forth with every new bar.")
+useCustomTF            = input.bool(false, "Use Custom Lower Timeframe", group=grpVolume)
+customLowerTF          = input.timeframe("1", "Lower Timeframe", group=grpVolume)
+
+lowerTF = switch
+    useCustomTF          => customLowerTF
+    timeframe.isseconds  => "1S"
+    timeframe.isintraday => "1"
+    timeframe.isdaily    => "5"
+    => "60"
+
+[upVolume, downVolume, delta] = tvta.requestUpAndDownVolume(lowerTF)
+
+// Running net volume since the session start (resets with the VWAP session).
+var float sessionDelta = 0.0
+if newSession
+    sessionDelta := 0.0
+sessionDelta += nz(delta)
+
+plot(showNetVolume ? delta : na, "Net Volume Delta", color=delta >= 0 ? color.green : color.red, style=plot.style_columns)
+hline(0, "Zero Line", color=color.gray, linestyle=hline.style_dotted)
+
+//====================================================
+// 5. ATR (data window only)
+//====================================================
+grpATR = "ATR Settings"
+
+showATR      = input.bool(true, "Show ATR in Data Window", group=grpATR)
+atrLength    = input.int(14, "ATR Length", minval=1, group=grpATR)
+atrSmoothing = input.string("RMA", "ATR Smoothing", options=["RMA", "SMA", "EMA", "WMA"], group=grpATR)
+
+// All four are calculated every bar (Pine wants ta.* calls on every bar), then one is picked.
+trueRange = ta.tr(true)
+atrRMA = ta.rma(trueRange, atrLength)
+atrSMA = ta.sma(trueRange, atrLength)
+atrEMA = ta.ema(trueRange, atrLength)
+atrWMA = ta.wma(trueRange, atrLength)
+atrValue = switch atrSmoothing
+    "RMA" => atrRMA
+    "SMA" => atrSMA
+    "EMA" => atrEMA
+    => atrWMA
+plot(showATR ? atrValue : na, "ATR", color=color.red, display=display.data_window)
+
+//====================================================
+// 6. DASHBOARD (on the price chart)
+//====================================================
+grpDashboard = "Dashboard"
+
+showDashboard = input.bool(true, "Show Trend Dashboard", group=grpDashboard)
+
+var table dashboard = table.new(position.top_right, 2, 6, border_width=1, force_overlay=true)
+
+textCol = color.white
+rowBg   = color.new(color.black, 20)
+
+trendText = ema9 > ema21 ? "BULLISH" : ema9 < ema21 ? "BEARISH" : "NEUTRAL"
+trendBg   = ema9 > ema21 ? color.new(color.green, 65) : ema9 < ema21 ? color.new(color.red, 65) : color.gray
+
+vwapText = na(vwapValue) ? "NO DATA" : close > vwapValue ? "ABOVE VWAP" : close < vwapValue ? "BELOW VWAP" : "AT VWAP"
+vwapBg   = na(vwapValue) ? color.gray : close > vwapValue ? color.new(color.green, 75) : close < vwapValue ? color.new(color.red, 75) : color.gray
+
+volValue   = dashVolumeMode == "Session total" ? sessionDelta : delta
+volumeText = not showNetVolumeDashboard ? "DISABLED" :
+     na(delta) ? "NO DATA" :
+     volValue > 0 ? "BUYING " + str.tostring(volValue, format.volume) :
+     volValue < 0 ? "SELLING " + str.tostring(volValue, format.volume) : "NEUTRAL"
+volumeBg   = not showNetVolumeDashboard or na(delta) ? color.gray :
+     volValue >= 0 ? color.new(color.green, 75) : color.new(color.red, 75)
+
+dailyText = not timeframe.isintraday ? "INTRADAY ONLY" :
+     close > previousDayHigh ? "ABOVE PDH" :
+     close < previousDayLow ? "BELOW PDL" : "BETWEEN PDH/PDL"
+
+atrText = str.tostring(atrValue, format.mintick)
+
+if barstate.islast
+    if showDashboard
+        table.cell(dashboard, 0, 0, "NQ1! TOOLKIT", bgcolor=color.black, text_color=textCol)
+        table.cell(dashboard, 1, 0, "STATUS",       bgcolor=color.black, text_color=textCol)
+
+        table.cell(dashboard, 0, 1, "EMA Trend", bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, 1, trendText,   bgcolor=trendBg, text_color=textCol)
+
+        table.cell(dashboard, 0, 2, "VWAP",   bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, 2, vwapText, bgcolor=vwapBg, text_color=textCol)
+
+        table.cell(dashboard, 0, 3, dashVolumeMode == "Session total" ? "Net Vol (session)" : "Net Vol (bar)", bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, 3, volumeText, bgcolor=volumeBg, text_color=textCol)
+
+        table.cell(dashboard, 0, 4, "Daily Levels", bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, 4, dailyText,      bgcolor=rowBg, text_color=textCol)
+
+        table.cell(dashboard, 0, 5, "ATR " + str.tostring(atrLength), bgcolor=rowBg, text_color=textCol)
+        table.cell(dashboard, 1, 5, atrText,                          bgcolor=rowBg, text_color=textCol)
+    else
+        table.clear(dashboard, 0, 0, 1, 5)
