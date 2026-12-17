@@ -184,8 +184,10 @@ def pos_of(ib, acct, c) -> int:
 
 def trade(ib, c, qty: int, ref: str) -> tuple[int, float, float]:
     """Market order; returns (filled signed qty, avg price, commission). Cancels if not done in 60 s."""
-    from ib_async import MarketOrder
-    tr = ib.placeOrder(c, MarketOrder("BUY" if qty > 0 else "SELL", abs(qty), tif="DAY", orderRef=ref))
+    from ib_async import Contract, MarketOrder
+    # Order by contract id only: IBKR rejected EXS1 CFD orders (error 478, "requested ibLocalSymbol EXS1D,
+    # from contract EXS1d") because the local symbol came back upper-cased. The id alone is unambiguous.
+    tr = ib.placeOrder(Contract(conId=c.conId, exchange=c.exchange or "SMART"), MarketOrder("BUY" if qty > 0 else "SELL", abs(qty), tif="DAY", orderRef=ref))
     for _ in range(60):
         if tr.isDone():
             break
@@ -193,7 +195,7 @@ def trade(ib, c, qty: int, ref: str) -> tuple[int, float, float]:
     else:
         ib.cancelOrder(tr.order)  # never leave an order working into a retry
         ib.sleep(2)
-    q = int(float(tr.orderStatus.filled)) * (1 if qty > 0 else -1)
+    q = int(float(tr.orderStatus.filled or 0)) * (1 if qty > 0 else -1)  # rejected orders report None: that's 0, not a crash
     fee = sum(float(f.commissionReport.commission or 0) for f in tr.fills) or (1.0 if q else 0.0)
     print(f"{c.symbol}: wanted {qty:+d}, filled {q:+d} at {tr.orderStatus.avgFillPrice} ({tr.orderStatus.status})", flush=True)
     return q, float(tr.orderStatus.avgFillPrice or 0), fee
@@ -305,6 +307,10 @@ def tt_step(book_f: Path) -> list[str]:
         _, px = yahoo("EXS1.DE")
         if have and today.dayofweek >= 2:
             q, p, fee = trade(ib, c, -have, f"tt:{today.date()}")
+            if not q:  # not filled: keep the position, try again tomorrow 17:25
+                post("Tuesday Tom could not sell the DAX today", "IBKR did not fill the sell order. He still holds it and tries again tomorrow.", RED)
+                print(f"TT {today.date()}: DAX sell not filled, still holding {have}", flush=True)
+                return done
             nights = (today.normalize() - pd.Timestamp(bk["tt"]["day"], tz=BER)).days if bk.get("tt") else 2
             fin = -q * p * FIN_EUR * nights / 365
             bk["cash"] += -q * p - fee - fin; bk["fees"] += fee; bk["fin"] += fin
@@ -322,6 +328,11 @@ def tt_step(book_f: Path) -> list[str]:
             assert qty * px <= bk["equity"], "hard cap: DAX leg exceeds the book"
             if qty:
                 q, p, fee = trade(ib, c, qty, f"tt:{today.date()}")
+                if not q:  # rejected or unfilled: no retry today (the loop marks the day done), say so once
+                    post("Tuesday Tom could not buy the DAX today", "IBKR did not fill the order, so nothing was bought. "
+                         "He tries again next Monday if the signal is there.", RED)
+                    print(f"TT {today.date()}: DAX buy not filled, nothing booked", flush=True)
+                    return done
                 bk["cash"] -= q * p + fee; bk["fees"] += fee
                 bk["tt"] = {"day": str(today.date()), "qty": q, "px": p, "fee": fee}
                 done.append(f"BUY {q} DAX")
