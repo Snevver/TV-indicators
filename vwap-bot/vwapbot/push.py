@@ -77,7 +77,10 @@ def build(state: Path, price: Callable[[str], Optional[float]] = live_price) -> 
         },
         "eddie": {"deposited": hb["in"], "symbol": "SXR8", "qty": hb.get("qty", 0), "cash": hb["cash"],
                   "fees_total": hb.get("fees", 0.0), "price": sx},
-        "days": [{"day": r["day"], "orders": r.get("orders", []), "held": r.get("held", [])} for r in rows],
+        # per bot day, the bot's own 15:50 inputs and book, so the site can check every order against the rules
+        "days": [{"day": r["day"], "orders": r.get("orders", []), "held": r.get("held", []),
+                  **{k: r.get(k) for k in ("ibs", "rng", "qty", "equity", "b_in", "realized", "fees_eur", "fin_eur", "eurusd", "src")}}
+                 for r in rows],
     }
 
 

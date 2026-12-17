@@ -1,0 +1,8 @@
+[Unit]
+Description=Send daily prices to trade.snev.dev (Simulate tab)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/tv-indicators/vwap-bot
+ExecStart=%h/.venvs/vwap-bot/bin/python run.py push-prices
