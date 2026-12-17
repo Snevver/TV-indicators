@@ -67,6 +67,37 @@ def decide(age: dict[str, int], val: dict, rng: dict) -> tuple[list[str], list[s
     return sells, cand[:max(free, 0)]
 
 
+def yahoo_days(sym: str) -> tuple[pd.DataFrame, dict]:
+    """Daily bars from Yahoo (today's bar is live while the market is open) and the chart's meta. Backup when Alpaca fails."""
+    req = urllib.request.Request(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=3mo&interval=1d",
+                                 headers={"User-Agent": "Mozilla/5.0"})
+    r = json.load(urllib.request.urlopen(req, timeout=20))["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    d = pd.DataFrame({k: q[k] for k in ("high", "low", "close")}, index=[pd.Timestamp(t, unit="s", tz=NY).date() for t in r["timestamp"]]).dropna()
+    return d[~d.index.duplicated(keep="last")], r["meta"]
+
+
+def yahoo_clock() -> dict:
+    """Alpaca-style clock from Yahoo: open = SPY traded today and the regular session is running."""
+    m = yahoo_days("SPY")[1]
+    reg = m["currentTradingPeriod"]["regular"]
+    now = pd.Timestamp.now(tz=NY)
+    start, end = (pd.Timestamp(reg[k], unit="s", tz=NY) for k in ("start", "end"))
+    traded = pd.Timestamp(m["regularMarketTime"], unit="s", tz=NY).date() == now.date()
+    return {"is_open": traded and start <= now < end, "next_close": str(end), "source": "yahoo"}
+
+
+def yahoo_hlc(sym: str, today) -> tuple[tuple[float, float, float] | None, float | None]:
+    """(today's high, low, last) and the 20-day range from Yahoo daily bars."""
+    d = yahoo_days(sym)[0]
+    if today not in d.index:
+        return None, None
+    t = d.loc[today]; past = d[d.index < today].tail(19)
+    hlc = (float(t.high), float(t.low), float(t.close))
+    rng = float(((past.high - past.low) / past.close).sum() / 20 + (hlc[0] - hlc[1]) / hlc[2] / 20) if len(past) == 19 else None
+    return hlc, rng
+
+
 def range20(api: Alpaca, sym: str, today_hlc: tuple[float, float, float]) -> float | None:
     """20-day average of (high - low) / close: the last 19 full days (Alpaca daily SIP bars) plus today so far."""
     js = api._req("GET", "https://data.alpaca.markets", f"/v2/stocks/{sym}/bars",
@@ -312,20 +343,28 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
         con = contracts(ib)
         pos = {s: pos_of(ib, acct, con[s]) for s in con}
         px, val, held, rng = {}, {}, [], {}
+        src = "alpaca"
         for s in ETFS:
-            d = day_bars(api, s, today)
-            if d.empty:  # no data today: keep what we have, never a forced sell
+            try:
+                d = day_bars(api, s, today)
+                hlc = (float(d.high.max()), float(d.low.min()), float(d.close.iloc[-1])) if not d.empty else None
+                r20 = range20(api, s, hlc) if hlc else None
+            except urllib.error.URLError as e:  # Alpaca down or keys refused: Yahoo's daily bars instead
+                print(f"{s}: Alpaca failed ({e}), using Yahoo", flush=True)
+                src = "yahoo"
+                hlc, r20 = yahoo_hlc(s, today)
+            if hlc is None:  # no data today: keep what we have, never a forced sell
                 val[s] = None
                 if pos[s] > 0:
                     held.append(s)
                 print(f"{s}: no bars today, keeping position {pos[s]}", flush=True)
                 continue
-            px[s] = float(d.close.iloc[-1])
-            val[s] = round(ibs(float(d.high.max()), float(d.low.min()), px[s]), 3)
-            rng[s] = range20(api, s, (float(d.high.max()), float(d.low.min()), px[s]))
+            px[s] = hlc[2]
+            val[s] = round(ibs(*hlc), 3)
+            rng[s] = r20
         for s in ETFS:  # sizing needs a price for every held ETF
             if s not in px and pos[s]:
-                px[s] = float(api.bars_today(s, days_back=7).close.iloc[-1])
+                px[s] = yahoo(s)[1]
             px.setdefault(s, 1.0)
         fx = eurusd(ib)
         dax_px = yahoo("EXS1.DE")[1] if pos["DAX"] else 0.0
@@ -344,7 +383,9 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
             if pos[s] <= 0: age.pop(s)
         if bk.get("age_day") != str(today):  # a retry on the same day never counts twice
             for s in ETFS:
-                if pos[s] > 0: age[s] = age.get(s, 0) + 1  # trading days held, counting today
+                if pos[s] > 0:  # trading days held, counting today; days the bot missed (outage) count too
+                    gap = len(pd.bdate_range(bk["age_day"], today)) - 1 if bk.get("age_day") and s in age else 1
+                    age[s] = age.get(s, 0) + max(gap, 1)
             bk["age_day"] = str(today)
         sells, buys = decide(age, val, rng)
         plan = [(s, -pos[s]) for s in sells]
@@ -380,7 +421,7 @@ def ibs_step(api: Alpaca, log: Path, book_f: Path) -> dict:
     if orders == pre:  # nothing traded at 21:50 (earlier SXR8/DAX fills already got their own post)
         post(f"{today}: no trades today", f"IBS: " + ", ".join(f"{s} {'?' if v is None else f'{v:.2f}'}" for s, v in val.items())
              + f". Holding: {', '.join(held + (['DAX'] if pos['DAX'] else [])) or 'cash'}. Total €{bk['equity'] + hold_v:,.0f} (put in €{bk.get('dep', 2 * START_EUR):,.0f}).", GREY)
-    row = {"day": str(today), "equity": bk["equity"], "realized": round(bk.get("realized", 0), 2), "spy": px["SPY"], "ibs": val, "rng": {s: round(v, 4) for s, v in rng.items() if v is not None}, "start": bk.get("dep", 2 * START_EUR),
+    row = {"day": str(today), "src": src, "equity": bk["equity"], "realized": round(bk.get("realized", 0), 2), "spy": px["SPY"], "ibs": val, "rng": {s: round(v, 4) for s, v in rng.items() if v is not None}, "start": bk.get("dep", 2 * START_EUR),
            "mix_b": bk["equity"], "mix_h": round(hold_v, 2), "mix": round(bk["equity"] + hold_v, 2), "b_in": round(bk["in"], 2), "h_in": round(hb["in"], 2),
            "hold_qty": hb["qty"], "hold_fees": round(hb["fees"], 2),
            "held": held + (["DAX"] if pos["DAX"] else []), "qty": {s: q for s, q in pos.items() if q},
@@ -415,10 +456,14 @@ def run_combo(log: Path, book_f: Path, poll: int = 20):
     done_ibs = rows[-1]["day"] if rows else None  # a restart never trades twice in one day
     done_tt = None
     down_since, paged, close_at = None, None, None  # first failure in a row, error already posted, today's close
+    paged_ibs = False  # the posted problem came from the US-ETF step (so a DAX/SXR8 success doesn't say "fine again")
+    fails_on = None  # "alpaca" while running on the Yahoo backup
     while True:
         ber, now = pd.Timestamp.now(tz=BER), pd.Timestamp.now(tz=NY)
         tt_due = done_tt != ber.date() and ber.dayofweek < 5 and (ber.hour, ber.minute) >= TT_AT and ber.hour < 18
         ibs_due = done_ibs != str(now.date()) and ny_window(now)
+        if ibs_due and close_at is None and paged and now < now.normalize() + pd.Timedelta(hours=16):  # failing before we ever saw today's close: assume 16:00
+            close_at = now.normalize() + pd.Timedelta(hours=16)
         if close_at is not None and now >= close_at:
             if done_ibs != str(close_at.date()):
                 post("Tuesday Tom missed today's 21:50 decision", "The market closed before he could get prices or reach IBKR. Nothing was bought or sold "
@@ -431,16 +476,28 @@ def run_combo(log: Path, book_f: Path, poll: int = 20):
                 if ber.dayofweek == 0 or b.get("tt"):  # only Mondays, or while a DAX trade is open
                     tt_step(book_f)
                 done_tt = ber.date()
+            c = {}
             if ibs_due:
-                c = api.clock()
+                try:
+                    c = api.clock()
+                except urllib.error.HTTPError as e:  # Alpaca refuses (keys) or is down: Yahoo knows the market hours too
+                    if e.code not in (401, 403) and e.code < 500:
+                        raise
+                    c = yahoo_clock()
+                    if fails_on != "alpaca":
+                        fails_on = "alpaca"
+                        post("Tuesday Tom can't reach Alpaca", f"HTTP {e.code}: {'the Alpaca paper keys were refused' if e.code in (401, 403) else 'Alpaca is down'}. "
+                             "He uses Yahoo prices instead, so he still trades at 21:50. Fix the keys when you can.", RED)
                 if c["is_open"]:
                     close_at = pd.Timestamp(c["next_close"]).tz_convert(NY)
                     if now >= close_at - pd.Timedelta(minutes=10):
                         print(ibs_step(api, log, book_f), flush=True)
                         done_ibs = str(now.date())
-            if paged and (tt_due or ibs_due):
+            if ibs_due and c.get("source") != "yahoo" and fails_on:
+                fails_on = None; post("Tuesday Tom reaches Alpaca again", "Back on Alpaca prices.", GREY)
+            if paged and paged_ibs <= ibs_due:  # only when the part that failed worked this time
                 post("Tuesday Tom is fine again", "The problem fixed itself.", GREY)
-            if tt_due or ibs_due or not paged:
+            if paged_ibs <= ibs_due or not paged:
                 down_since = paged = None
         except Exception as e:
             net = is_network(e)
@@ -453,7 +510,7 @@ def run_combo(log: Path, book_f: Path, poll: int = 20):
                 traceback.print_exc()
             err = "network" if net else str(e)
             if err != paged and should_page(net, down, near):  # one post per problem
-                paged = err
+                paged, paged_ibs = err, ibs_due
                 post("Tuesday Tom has a problem", f"{type(e).__name__}: {e}" + (f"\nNo connection for {down:.0f} minutes. He keeps trying every {poll} seconds." if net else ""), RED)
         time.sleep(poll)
 
