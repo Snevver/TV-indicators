@@ -1,0 +1,20 @@
+//@version=6
+// NQ1! Net Volume, own bottom pane. Use next to the NQ1! Toolkit if you want two separate scripts.
+indicator("NQ1! Net Volume", shorttitle="NQ1! Net Volume", format=format.volume, overlay=false)
+
+import TradingView/ta/8 as tvta
+
+useCustomTF   = input.bool(false, "Use Custom Lower Timeframe")
+customLowerTF = input.timeframe("1", "Lower Timeframe")
+
+lowerTF = switch
+    useCustomTF          => customLowerTF
+    timeframe.isseconds  => "1S"
+    timeframe.isintraday => "1"
+    timeframe.isdaily    => "5"
+    => "60"
+
+[upVolume, downVolume, delta] = tvta.requestUpAndDownVolume(lowerTF)
+
+plot(delta, "Net Volume Delta", color=delta >= 0 ? color.green : color.red, style=plot.style_columns)
+hline(0, "Zero Line", color=color.gray, linestyle=hline.style_dotted)
