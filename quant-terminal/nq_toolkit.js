@@ -146,7 +146,7 @@ export default {
   inputs: [
     T('showVWAP', 'Show VWAP'),
     { key: 'vwapAnchor', label: 'VWAP starts at', type: 'select', options: ['US cash open (15:30 NL)', 'Futures session (00:00 NL)'], default: 'US cash open (15:30 NL)' },
-    { key: 'band1', label: 'VWAP band 1 x stdev (0 = off)', type: 'float', default: 1, min: 0 },
+    { key: 'band1', label: 'VWAP band 1 x stdev (0 = off)', type: 'float', default: 0, min: 0 },
     { key: 'band2', label: 'VWAP band 2 x stdev (0 = off)', type: 'float', default: 0, min: 0 },
     { key: 'band3', label: 'VWAP band 3 x stdev (0 = off)', type: 'float', default: 0, min: 0 },
     T('showEMA9', 'Show EMA 9'),
@@ -159,10 +159,10 @@ export default {
     T('showCHoCH', 'Show CHoCH'),
     T('showBullFVG', 'Show bullish FVGs'),
     T('showBearFVG', 'Show bearish FVGs'),
-    { key: 'fvgMinATR', label: 'FVG minimum size (x ATR)', type: 'float', default: 0.1, min: 0 },
+    { key: 'fvgMinATR', label: 'FVG minimum size (x ATR)', type: 'float', default: 0.15, min: 0 },
     { key: 'fvgMaxBars', label: 'FVG max length in bars (0 = until filled)', type: 'int', default: 0, min: 0 },
     T('fvgKeepFilled', 'Keep filled FVGs (faded)', 'Off'),
-    { key: 'fvgMaxOpen', label: 'Max open FVGs per side', type: 'int', default: 10, min: 1, max: 50 },
+    { key: 'fvgMaxOpen', label: 'Max open FVGs per side', type: 'int', default: 5, min: 1, max: 50 },
     T('fvgMarkers', 'FVG text markers', 'Off'),
     T('showPanel', 'Show dashboard'),
     { key: 'consolLen', label: 'Consolidation: look-back (bars)', type: 'int', default: 20, min: 5, max: 200 },
@@ -187,8 +187,8 @@ export default {
     T('showPSH', 'Show previous session high'),
     T('showPSL', 'Show previous session low'),
     // --- Liquidity ---
-    T('liqEQH', 'Liquidity: equal highs'),
-    T('liqEQL', 'Liquidity: equal lows'),
+    T('liqEQH', 'Liquidity: equal highs', 'Off'),
+    T('liqEQL', 'Liquidity: equal lows', 'Off'),
     T('liqPD', 'Liquidity: previous day high/low'),
     T('liqPS', 'Liquidity: previous session high/low'),
     T('showSweeps', 'Show liquidity sweep markers'),
@@ -197,7 +197,7 @@ export default {
     // --- FVG lifecycle ---
     T('fvgOnlyFresh', 'FVG: show only fresh', 'Off'),
     T('fvgShowPartial', 'FVG: show partially mitigated'),
-    { key: 'fvgMaxHistory', label: 'FVG: max historical (mitigated/invalidated) zones', type: 'int', default: 30, min: 0, max: 200 },
+    { key: 'fvgMaxHistory', label: 'FVG: max historical (mitigated/invalidated) zones', type: 'int', default: 15, min: 0, max: 200 },
     { key: 'fvgMinTicks', label: 'FVG minimum size (ticks)', type: 'int', default: 4, min: 0 },
     // --- Setup conditions ---
     T('showSetup', 'Dashboard: setup conditions'),
