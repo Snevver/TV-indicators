@@ -5,8 +5,8 @@
 // What changed vs the Pine version (the format only has lines + markers):
 //   - FVG boxes  -> filled zones via the `boxes` result (needs the BoxLayer patch in Quant Terminal's
 //                   public/js/chart.js, added 18 Dec 2026; without it the zones just don't show).
-//   - BOS/CHoCH  -> marker on the breaking candle (no dashed line back to the swing).
-//   - Dashboard  -> not possible here.
+//   - BOS/CHoCH  -> dotted line from the broken swing to the breaking candle + marker (`segments`).
+//   - Dashboard  -> `panel` (top-right), needs the same chart.js patch. Readings, not signals.
 //   - VWAP resets at the US cash open (9:30 New York = 15:30 Amsterdam) by default, or at the
 //     futures session start (18:00 New York = 00:00 Amsterdam). PDH/PDL use the futures session,
 //     like TradingView's daily NQ1! bar.
@@ -75,6 +75,7 @@ export default {
     T('fvgKeepFilled', 'Keep filled FVGs (faded)', 'Off'),
     { key: 'fvgMaxOpen', label: 'Max open FVGs per side', type: 'int', default: 10, min: 1, max: 50 },
     T('fvgMarkers', 'FVG text markers', 'Off'),
+    T('showPanel', 'Show dashboard'),
     { key: 'atrLen', label: 'ATR length (for FVG filter)', type: 'int', default: 14, min: 1 },
   ],
   outputs: [
@@ -136,6 +137,8 @@ export default {
     // A swing at bar j is confirmed at bar j+L (L bars each side), so we only use it from then on.
     const L = Math.max(1, Number(p.swingLen));
     let lastSH = null, lastSL = null, shLevel = null, slLevel = null, shBroken = true, slBroken = true, trend = 0;
+    let shTime = null, slTime = null, lastHighType = '', lastLowType = '', lastBreak = null;
+    const segments = [];
     for (let i = 0; i < n; i++) {
       const j = i - L;
       if (j >= L) {
@@ -148,24 +151,30 @@ export default {
         if (isH) {
           const hh = lastSH === null || bars[j].high > lastSH;
           if (on(p.showMS)) markers.push({ time: bars[j].time, position: 'aboveBar', shape: 'circle', color: hh ? BULL : BEAR, text: hh ? 'HH' : 'LH' });
-          lastSH = bars[j].high; shLevel = lastSH; shBroken = false;
+          lastSH = bars[j].high; shLevel = lastSH; shTime = bars[j].time; shBroken = false; lastHighType = hh ? 'HH' : 'LH';
         }
         if (isL) {
           const hl = lastSL === null || bars[j].low > lastSL;
           if (on(p.showMS)) markers.push({ time: bars[j].time, position: 'belowBar', shape: 'circle', color: hl ? BULL : BEAR, text: hl ? 'HL' : 'LL' });
-          lastSL = bars[j].low; slLevel = lastSL; slBroken = false;
+          lastSL = bars[j].low; slLevel = lastSL; slTime = bars[j].time; slBroken = false; lastLowType = hl ? 'HL' : 'LL';
         }
       }
       if (!shBroken && close[i] > shLevel) {
         const choch = trend === -1;
-        if ((choch && on(p.showCHoCH)) || (!choch && on(p.showBOS)))
+        if ((choch && on(p.showCHoCH)) || (!choch && on(p.showBOS))) {
           markers.push({ time: bars[i].time, position: 'belowBar', shape: 'arrowUp', color: BULL, text: choch ? 'CHoCH' : 'BOS' });
+          segments.push({ from: shTime, to: bars[i].time, price: shLevel, color: BULL, dashed: true });
+        }
+        lastBreak = { up: true, kind: choch ? 'CHoCH' : 'BOS', i, level: shLevel };
         shBroken = true; trend = 1;
       }
       if (!slBroken && close[i] < slLevel) {
         const choch = trend === 1;
-        if ((choch && on(p.showCHoCH)) || (!choch && on(p.showBOS)))
+        if ((choch && on(p.showCHoCH)) || (!choch && on(p.showBOS))) {
           markers.push({ time: bars[i].time, position: 'aboveBar', shape: 'arrowDown', color: BEAR, text: choch ? 'CHoCH' : 'BOS' });
+          segments.push({ from: slTime, to: bars[i].time, price: slLevel, color: BEAR, dashed: true });
+        }
+        lastBreak = { up: false, kind: choch ? 'CHoCH' : 'BOS', i, level: slLevel };
         slBroken = true; trend = -1;
       }
     }
@@ -212,12 +221,65 @@ export default {
       ...openGaps.bear.map((g) => ({ ...g, to: lastTime, color: FILL.bear, borderColor: EDGE.bear })),
     ].map(({ from, to, top, bottom, color, borderColor }) => ({ from, to, top, bottom, color, ...(borderColor ? { borderColor } : {}) }));
 
+
+    // --- Dashboard: each reading as bullish / bearish, with the distance in points and in ATR ---
+    let panel;
+    if (on(p.showPanel) && n > 2) {
+      const i = n - 1, c = close[i], a = atr[i] || 0;
+      const fmt = (x) => (x >= 0 ? '+' : '') + x.toFixed(2);
+      const inAtr = (x) => (a > 0 ? ` (${(x / a >= 0 ? '+' : '') + (x / a).toFixed(1)} ATR)` : '');
+      const side = (x) => (x > 0 ? BULL : x < 0 ? BEAR : '#9598a1');
+      const word = (x) => (x > 0 ? 'Bull' : x < 0 ? 'Bear' : 'Flat');
+      const rows = [];
+      let bull = 0, bear = 0;
+      const count = (x) => { if (x > 0) bull++; else if (x < 0) bear++; };
+      const lastVwap = [...vwap].reverse().find((v) => v != null);
+      if (lastVwap != null) {
+        const d = c - lastVwap; count(d);
+        rows.push({ label: 'Price vs VWAP', value: `${word(d)} ${fmt(d)} pts${inAtr(d)}`, color: side(d) });
+      }
+      if (e9[i] != null && e21[i] != null) {
+        const d = e9[i] - e21[i]; count(d);
+        rows.push({ label: 'EMA 9 vs 21', value: `${word(d)} ${fmt(d)} pts${inAtr(d)}`, color: side(d) });
+      }
+      if (prevH != null && prevL != null) {
+        let d = 0, txt;
+        if (c > prevH) { d = c - prevH; txt = `Above PDH ${fmt(d)} pts`; }
+        else if (c < prevL) { d = c - prevL; txt = `Below PDL ${fmt(d)} pts`; }
+        else txt = `Inside: PDH ${fmt(prevH - c)} / PDL ${fmt(prevL - c)}`;
+        count(d);
+        rows.push({ label: 'Day levels', value: txt, color: side(d) });
+      }
+      const ms = lastHighType === 'HH' && lastLowType === 'HL' ? 1 : lastHighType === 'LH' && lastLowType === 'LL' ? -1 : 0;
+      count(ms);
+      rows.push({ label: 'Structure', value: lastHighType && lastLowType ? `${lastHighType} + ${lastLowType}${ms ? '' : ' (mixed)'}` : 'Not enough swings', color: side(ms) });
+      if (lastBreak) {
+        const d = lastBreak.up ? 1 : -1; count(d);
+        rows.push({ label: 'Last break', value: `${lastBreak.kind} ${lastBreak.up ? 'up' : 'down'}, ${n - 1 - lastBreak.i} bars ago`, color: side(d) });
+      }
+      // Net volume this session, estimated from where each bar closed in its range.
+      let net = 0, tot = 0;
+      for (let k = i; k >= 0 && vDay[k] === vDay[i]; k--) {
+        const b = bars[k], r = b.high - b.low, v = b.volume || 0;
+        tot += v; if (r > 0) net += v * ((b.close - b.low) - (b.high - b.close)) / r;
+      }
+      if (tot > 0) { count(net); rows.push({ label: 'Net volume (session)', value: `${word(net)} ${(net / tot * 100).toFixed(0)}% of volume`, color: side(net) }); }
+      const nb = openGaps.bull.filter((g) => g.top <= c).sort((x, y) => y.top - x.top)[0];
+      const ns = openGaps.bear.filter((g) => g.bottom >= c).sort((x, y) => x.bottom - y.bottom)[0];
+      rows.push({ label: 'Nearest FVG', value: [nb ? `bull ${fmt(nb.top - c)}` : null, ns ? `bear ${fmt(ns.bottom - c)}` : null].filter(Boolean).join(' / ') || 'none open', color: '#d1d4dc' });
+      if (a > 0) rows.push({ label: `ATR ${p.atrLen}`, value: `${a.toFixed(2)} pts`, color: '#d1d4dc' });
+      rows.push({ label: 'Tally', value: `${bull} bull / ${bear} bear`, color: bull > bear ? BULL : bear > bull ? BEAR : '#9598a1' });
+      panel = { title: 'NQ1! readings (not signals)', rows };
+    }
+
     markers.sort((a, b) => a.time - b.time);
     return {
       vwap, up1: up[0], lo1: lo[0], up2: up[1], lo2: lo[1], up3: up[2], lo3: lo[2],
       ema9: on(p.showEMA9) ? e9 : nul(), ema21: on(p.showEMA21) ? e21 : nul(),
       pdh, pdl,
       boxes,
+      segments,
+      ...(panel ? { panel } : {}),
       markers,
     };
   },
