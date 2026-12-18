@@ -99,6 +99,11 @@ export default {
     const day = sessionKeys(bars, 18 * 60); // futures session, for PDH/PDL
     const vDay = p.vwapAnchor === 'Futures session (00:00 NL)' ? day : sessionKeys(bars, 9 * 60 + 30);
     const markers = [];
+    // Is the newest bar still forming? (its period hasn't ended yet). Swings, BOS/CHoCH and new FVGs
+    // only use CLOSED bars, so nothing appears on the live candle and then vanishes.
+    const step = n > 1 ? bars[n - 1].time - bars[n - 2].time : 0;
+    const forming = n > 0 && step > 0 && bars[n - 1].time + step > Date.now() / 1000;
+    const nClosed = forming ? n - 1 : n;
     const BULL = '#26a69a', BEAR = '#ef5350';
 
     // --- VWAP (hlc3) + stdev bands, reset each session ---
@@ -139,7 +144,7 @@ export default {
     let lastSH = null, lastSL = null, shLevel = null, slLevel = null, shBroken = true, slBroken = true, trend = 0;
     let shTime = null, slTime = null, lastHighType = '', lastLowType = '', lastBreak = null;
     const segments = [];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < nClosed; i++) {
       const j = i - L;
       if (j >= L) {
         let isH = true, isL = true;
@@ -205,11 +210,12 @@ export default {
         openGaps[side].push({ side, from: bars[i - 2].time, start: i, top, bottom });
         if (openGaps[side].length > maxOpen) openGaps[side].shift();
       };
-      if (on(p.showBullFVG) && bullGap > 0 && bullGap >= minGap) {
+      const closedBar = i < nClosed; // candle 3 must have closed before a gap counts
+      if (closedBar && on(p.showBullFVG) && bullGap > 0 && bullGap >= minGap) {
         add('bull', b.low, bars[i - 2].high);
         if (on(p.fvgMarkers)) markers.push({ time: bars[i - 1].time, position: 'belowBar', shape: 'square', color: BULL, text: 'FVG' });
       }
-      if (on(p.showBearFVG) && bearGap > 0 && bearGap >= minGap) {
+      if (closedBar && on(p.showBearFVG) && bearGap > 0 && bearGap >= minGap) {
         add('bear', bars[i - 2].low, b.high);
         if (on(p.fvgMarkers)) markers.push({ time: bars[i - 1].time, position: 'aboveBar', shape: 'square', color: BEAR, text: 'FVG' });
       }
