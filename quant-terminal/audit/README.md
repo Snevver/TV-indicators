@@ -28,3 +28,11 @@ Needs the Dukascopy Nasdaq-100 5m CSVs (Svens-PC `tv-indicators\vwap-bot\data\us
     node detail.cjs V5_V3_max_risk_6ATR     # full metrics + splits for one variant
 
 Results: BACKTEST.md (backtest + condition tests), repaint/*.json (prefix tests).
+
+## V2 (nq_signal_prototype_v2.js): higher-frequency signal prototype
+Report: `V2_REPORT.md` (verdict: no credible edge in any variation). Rules written before results: `v2/PREREGISTERED.md`.
+- `node signal_tests_v2.cjs`: helper drift, presets = selected configs, entry/stop/1R/target geometry, plan endings
+  re-computed independently, one plan at a time, mirror test.
+- `node sigtest2.cjs <mar25|oct25|cme> <5m|15m|1h|4h> <balanced|conservative|aggressive|all_models_be>`: repaint test.
+- `node detail2.cjs`: full stats per variation (periods, costs, years, long/short, market condition) -> `v2/detail.*`.
+- `grid2.cjs` / `combo2.cjs` / `wf2.cjs` / `sens2.cjs`: dev grid, variations per period, walk-forward, sensitivity.

@@ -1,0 +1,20 @@
+Balanced {}
+Balanced {"atrStop":0.75}
+Balanced {"atrStop":1.25}
+Balanced {"swingLen":2}
+Balanced {"swingLen":4}
+Balanced {"sweepWindow":12}
+Balanced {"sweepWindow":48}
+Balanced {"rr":1.5}
+Balanced {"rr":3}
+Balanced {"models":{"sweep":{"h1":"Must agree","stop":"ATR"}}}
+Balanced {"models":{"sweep":{"h1":"Ignore","stop":"ATR"}}}
+Balanced {"maxRiskATR":2}
+Aggressive {}
+Aggressive {"rr":1.5}
+Aggressive {"rr":3}
+Aggressive {"swingLen":2}
+Aggressive {"swingLen":4}
+Aggressive {"maxRiskATR":2}
+Aggressive {"maxRiskATR":4}
+Aggressive {"atrStop":0.75}

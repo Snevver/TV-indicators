@@ -1,0 +1,186 @@
+{
+ "1 helpers same as toolkit": [
+  [
+   "function sessionKeys(",
+   true
+  ],
+  [
+   "function ema(",
+   true
+  ],
+  [
+   "function atrRma(",
+   true
+  ],
+  [
+   "function nyClock(",
+   true
+  ],
+  [
+   "const hhmmToMin",
+   true
+  ]
+ ],
+ "1 HTF helpers same as V1": [
+  [
+   "function trendSeries(",
+   true
+  ],
+  [
+   "function htfCandles(",
+   true
+  ],
+  [
+   "function htfPerBar(",
+   true
+  ]
+ ],
+ "2 trendSeries vs readTrend": {
+  "candles": 1443,
+  "mismatches": 0
+ },
+ "2 HTF candles": {
+  "candles": 301,
+  "wrongOHLC": 0,
+  "usedBeforeComplete": 0
+ },
+ "3 preset Conservative = selected config": {
+  "signals": 21,
+  "identical": true
+ },
+ "3 preset Balanced = selected config": {
+  "signals": 113,
+  "identical": true
+ },
+ "3 preset Aggressive = selected config": {
+  "signals": 3153,
+  "identical": true
+ },
+ "4-7 plan checks: Conservative": {
+  "signals": 21,
+  "wrongSide": 0,
+  "riskMismatch": 0,
+  "r1Wrong": 0,
+  "targetWrong": 0,
+  "stopNotOnTick": 0,
+  "entryNotSignalClose": 0,
+  "riskTooSmall": 0,
+  "riskTooBig": 0,
+  "outsideWindow": 0,
+  "overlapping": 0,
+  "sameCandleTwice": 0,
+  "endMismatch": 0,
+  "unfinished": 0,
+  "byModel": {
+   "sweep": 21
+  }
+ },
+ "4-7 plan checks: Balanced": {
+  "signals": 113,
+  "wrongSide": 0,
+  "riskMismatch": 0,
+  "r1Wrong": 0,
+  "targetWrong": 0,
+  "stopNotOnTick": 0,
+  "entryNotSignalClose": 0,
+  "riskTooSmall": 0,
+  "riskTooBig": 0,
+  "outsideWindow": 0,
+  "overlapping": 0,
+  "sameCandleTwice": 0,
+  "endMismatch": 0,
+  "unfinished": 0,
+  "byModel": {
+   "sweep": 113
+  }
+ },
+ "4-7 plan checks: Aggressive": {
+  "signals": 3153,
+  "wrongSide": 0,
+  "riskMismatch": 0,
+  "r1Wrong": 0,
+  "targetWrong": 0,
+  "stopNotOnTick": 0,
+  "entryNotSignalClose": 0,
+  "riskTooSmall": 0,
+  "riskTooBig": 0,
+  "outsideWindow": 0,
+  "overlapping": 0,
+  "sameCandleTwice": 0,
+  "endMismatch": 0,
+  "unfinished": 1,
+  "byModel": {
+   "vwapR": 2793,
+   "level": 108,
+   "orb": 165,
+   "sweep": 87
+  }
+ },
+ "4-7 plan checks: allModels_BE": {
+  "signals": 5915,
+  "wrongSide": 0,
+  "riskMismatch": 0,
+  "r1Wrong": 0,
+  "targetWrong": 0,
+  "stopNotOnTick": 0,
+  "entryNotSignalClose": 0,
+  "riskTooSmall": 0,
+  "riskTooBig": 0,
+  "outsideWindow": 0,
+  "overlapping": 0,
+  "sameCandleTwice": 0,
+  "endMismatch": 0,
+  "unfinished": 0,
+  "byModel": {
+   "orb": 286,
+   "orbR": 102,
+   "bos": 710,
+   "vwapR": 636,
+   "ema": 1191,
+   "choch": 1163,
+   "fvg": 1645,
+   "vwapB": 162,
+   "sweep": 7,
+   "level": 13
+  }
+ },
+ "4-7 plan checks: allModels_fixed_rr15": {
+  "signals": 3961,
+  "wrongSide": 0,
+  "riskMismatch": 0,
+  "r1Wrong": 0,
+  "targetWrong": 0,
+  "stopNotOnTick": 0,
+  "entryNotSignalClose": 0,
+  "riskTooSmall": 0,
+  "riskTooBig": 0,
+  "outsideWindow": 0,
+  "overlapping": 0,
+  "sameCandleTwice": 0,
+  "endMismatch": 0,
+  "unfinished": 0,
+  "byModel": {
+   "choch": 723,
+   "fvg": 1116,
+   "orbR": 104,
+   "vwapR": 383,
+   "ema": 670,
+   "bos": 612,
+   "vwapB": 101,
+   "orb": 241,
+   "sweep": 5,
+   "level": 6
+  }
+ },
+ "8 mirror Aggressive": {
+  "signals": 117,
+  "mirrored": 117,
+  "matched": 117
+ },
+ "8 mirror all models": {
+  "signals": 968,
+  "mirrored": 968,
+  "matched": 968
+ },
+ "endMismatchExamples": []
+}

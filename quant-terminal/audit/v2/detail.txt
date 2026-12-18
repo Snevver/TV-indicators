@@ -1,0 +1,106 @@
+===== Conservative exit be
+  dev 2013-18          n 11 (2.2/yr) win 27.3% avgW 1.86R avgL -0.43R rr 4.3 exp 0.193R t 0.57 PF 1.61 DD 1.9R maxLossRun 5 Sharpe 0.29 risk 16.8pt
+  validation 2019-22   n 4 (1.3/yr) win 50% avgW 1.37R avgL -1.04R rr 1.32 exp 0.168R t 0.23 PF 1.32 DD 2.1R maxLossRun 2 Sharpe 0.15 risk 40.5pt
+  test 2023-26         n 6 (1.5/yr) win 66.7% avgW 0.82R avgL -1.01R rr 0.81 exp 0.209R t 0.45 PF 1.62 DD 1R maxLossRun 1 Sharpe 0.24 risk 69pt
+  all 2013-26          n 21 (1.8/yr) win 42.9% avgW 1.29R avgL -0.63R rr 2.05 exp 0.193R t 0.78 PF 1.54 DD 2.6R maxLossRun 5 Sharpe 0.23 risk 36.2pt
+  MNQ costs            n 21 (1.8/yr) win 42.9% avgW 1.27R avgL -0.65R rr 1.95 exp 0.172R t 0.69 PF 1.46 DD 2.7R maxLossRun 5 Sharpe 0.2 risk 36.2pt
+  2x NQ costs          n 21 (1.8/yr) win 42.9% avgW 1.27R avgL -0.66R rr 1.92 exp 0.167R t 0.67 PF 1.44 DD 2.8R maxLossRun 5 Sharpe 0.2 risk 36.4pt
+  no costs             n 21 (1.8/yr) win 42.9% avgW 1.34R avgL -0.6R rr 2.25 exp 0.234R t 0.93 PF 1.69 DD 2.5R maxLossRun 5 Sharpe 0.27 risk 35.9pt
+  years: 2013:-0.149(1) 2014:-0.545(1) 2015:-0.061(1) 2016:0.365(5) 2017:-(0) 2018:0.352(3) 2019:-1.035(2) 2020:0.747(1) 2021:1.995(1) 2022:-(0) 2023:0.46(1) 2024:-1.008(1) 2025:0.529(3) 2026:0.213(1)
+  -- direction
+     long                       n 12 (1.3/yr) win 33.3% avgW 0.81R avgL -0.55R rr 1.49 exp -0.093R t -0.38 PF 0.74 DD 3.2R maxLossRun 4 Sharpe -0.1 risk 37.8pt
+     short                      n 9 (1.3/yr) win 55.6% avgW 1.67R avgL -0.79R rr 2.1 exp 0.574R t 1.24 PF 2.63 DD 1.1R maxLossRun 2 Sharpe 0.36 risk 34.1pt
+  -- model
+     sweep                      n 21 (1.8/yr) win 42.9% avgW 1.29R avgL -0.63R rr 2.05 exp 0.193R t 0.78 PF 1.54 DD 2.6R maxLossRun 5 Sharpe 0.23 risk 36.2pt
+  -- trend
+     above 50d avg              n 14 (1.8/yr) win 42.9% avgW 1.7R avgL -0.8R rr 2.12 exp 0.27R t 0.74 PF 1.59 DD 2.1R maxLossRun 3 Sharpe 0.23 risk 29.5pt
+     below 50d avg              n 7 (1.2/yr) win 42.9% avgW 0.47R avgL -0.29R rr 1.65 exp 0.039R t 0.22 PF 1.23 DD 1.2R maxLossRun 4 Sharpe 0.07 risk 49.5pt
+  -- volatility
+     low vol (quiet prior day)  n 17 (1.5/yr) win 47.1% avgW 1.2R avgL -0.57R rr 2.12 exp 0.265R t 1 PF 1.88 DD 2.3R maxLossRun 4 Sharpe 0.3 risk 35.1pt
+     high vol (busy prior day)  n 4 (1/yr) win 25% avgW 2R avgL -0.82R rr 2.44 exp -0.114R t -0.16 PF 0.81 DD 1.4R maxLossRun 2 Sharpe -0.06 risk 40.7pt
+  -- trending vs ranging
+     ranging 20d                n 19 (1.7/yr) win 42.1% avgW 1.2R avgL -0.68R rr 1.76 exp 0.111R t 0.44 PF 1.28 DD 2.6R maxLossRun 4 Sharpe 0.13 risk 36.6pt
+     trending 20d               n 2 (1/yr) win 50% avgW 2R avgL -0.06R rr 32.84 exp 0.968R t 0.94 PF 32.84 DD 0.1R maxLossRun 1 Sharpe 0.29 risk 32.3pt
+  -- time (NY)
+     14:00-15:30                n 7 (1.2/yr) win 14.3% avgW 2R avgL -0.62R rr 3.22 exp -0.247R t -0.6 PF 0.54 DD 3.7R maxLossRun 6 Sharpe -0.21 risk 22.2pt
+     10:30-12:00                n 8 (1.6/yr) win 37.5% avgW 1.4R avgL -0.56R rr 2.52 exp 0.178R t 0.44 PF 1.51 DD 1.6R maxLossRun 2 Sharpe 0.13 risk 35pt
+     09:35-10:30                n 2 (1/yr) win 100% avgW 1.36R avgL 0R rr null exp 1.361R t 2.22 PF null DD 0R maxLossRun 0 Sharpe 0.58 risk 47.2pt
+     12:00-14:00                n 4 (1/yr) win 75% avgW 0.89R avgL -1.04R rr 0.85 exp 0.407R t 0.65 PF 2.56 DD 1R maxLossRun 1 Sharpe 0.25 risk 57.6pt
+  -- exit
+     time                       n 9 (1.3/yr) win 55.6% avgW 0.73R avgL -0.32R rr 2.3 exp 0.264R t 1.17 PF 2.87 DD 0.7R maxLossRun 2 Sharpe 0.31 risk 48.8pt
+     BE                         n 2 (1/yr) win 0% avgW 0R avgL -0.04R rr null exp -0.045R t -2.84 PF 0 DD 0.1R maxLossRun 2 Sharpe -0.95 risk 12.1pt
+     stop                       n 6 (1.5/yr) win 0% avgW 0R avgL -1.03R rr null exp -1.032R t -112.91 PF 0 DD 6.2R maxLossRun 6 Sharpe -0.78 risk 28.4pt
+     target                     n 4 (1.3/yr) win 100% avgW 1.99R avgL 0R rr null exp 1.987R t 386.01 PF null DD 0R maxLossRun 0 Sharpe 0.63 risk 31.7pt
+===== Balanced exit fixed
+  dev 2013-18          n 58 (9.7/yr) win 44.8% avgW 1.92R avgL -1.06R rr 1.81 exp 0.275R t 1.39 PF 1.47 DD 9.9R maxLossRun 9 Sharpe 0.57 risk 6pt
+  validation 2019-22   n 30 (7.5/yr) win 40% avgW 1.99R avgL -0.93R rr 2.14 exp 0.237R t 0.89 PF 1.43 DD 4.8R maxLossRun 5 Sharpe 0.44 risk 24.5pt
+  test 2023-26         n 25 (6.3/yr) win 24% avgW 1.99R avgL -1.02R rr 1.95 exp -0.296R t -1.13 PF 0.62 DD 8.4R maxLossRun 6 Sharpe -0.56 risk 29.2pt
+  all 2013-26          n 113 (8.1/yr) win 38.9% avgW 1.95R avgL -1.01R rr 1.92 exp 0.138R t 1.01 PF 1.22 DD 9.9R maxLossRun 9 Sharpe 0.27 risk 16pt
+  MNQ costs            n 113 (8.1/yr) win 38.9% avgW 1.89R avgL -1.06R rr 1.78 exp 0.087R t 0.64 PF 1.13 DD 11R maxLossRun 9 Sharpe 0.17 risk 16pt
+  2x NQ costs          n 113 (8.1/yr) win 36.3% avgW 1.92R avgL -1.07R rr 1.79 exp 0.011R t 0.08 PF 1.02 DD 12.2R maxLossRun 9 Sharpe 0.02 risk 16.3pt
+  no costs             n 113 (8.1/yr) win 40.7% avgW 1.98R avgL -0.95R rr 2.08 exp 0.241R t 1.76 PF 1.43 DD 9R maxLossRun 9 Sharpe 0.47 risk 15.8pt
+  years: 2013:-1.013(6) 2014:0.136(9) 2015:0.947(9) 2016:-0.528(16) 2017:1.275(9) 2018:1.026(9) 2019:-0.269(9) 2020:0.819(7) 2021:0.267(7) 2022:0.276(7) 2023:-0.022(6) 2024:-0.589(7) 2025:-0.015(6) 2026:-0.511(6)
+  -- direction
+     long                       n 68 (4.9/yr) win 36.8% avgW 1.93R avgL -0.99R rr 1.95 exp 0.084R t 0.49 PF 1.13 DD 10.2R maxLossRun 10 Sharpe 0.13 risk 13.6pt
+     short                      n 45 (3.2/yr) win 42.2% avgW 1.97R avgL -1.06R rr 1.86 exp 0.22R t 0.98 PF 1.36 DD 5.6R maxLossRun 5 Sharpe 0.26 risk 19.8pt
+  -- model
+     sweep                      n 113 (8.1/yr) win 38.9% avgW 1.95R avgL -1.01R rr 1.92 exp 0.138R t 1.01 PF 1.22 DD 9.9R maxLossRun 9 Sharpe 0.27 risk 16pt
+  -- trend
+     ?                          n 1 (1/yr) win 0% avgW 0R avgL -1.16R rr null exp -1.163R t -1.16 PF 0 DD 1.2R maxLossRun 1 Sharpe -1 risk 2.9pt
+     above 50d avg              n 86 (6.1/yr) win 40.7% avgW 1.97R avgL -1.02R rr 1.93 exp 0.197R t 1.24 PF 1.33 DD 8.6R maxLossRun 7 Sharpe 0.33 risk 12.2pt
+     below 50d avg              n 26 (2.4/yr) win 34.6% avgW 1.86R avgL -1R rr 1.87 exp -0.007R t -0.02 PF 0.99 DD 7.7R maxLossRun 5 Sharpe -0.01 risk 29.3pt
+  -- volatility
+     ?                          n 1 (1/yr) win 0% avgW 0R avgL -1.16R rr null exp -1.163R t -1.16 PF 0 DD 1.2R maxLossRun 1 Sharpe -1 risk 2.9pt
+     low vol (quiet prior day)  n 80 (5.7/yr) win 40% avgW 1.94R avgL -0.99R rr 1.95 exp 0.178R t 1.09 PF 1.3 DD 6.9R maxLossRun 8 Sharpe 0.29 risk 15pt
+     high vol (busy prior day)  n 32 (2.3/yr) win 37.5% avgW 1.97R avgL -1.05R rr 1.87 exp 0.081R t 0.31 PF 1.12 DD 7.2R maxLossRun 7 Sharpe 0.08 risk 18.9pt
+  -- trending vs ranging
+     undefined                  n 1 (1/yr) win 0% avgW 0R avgL -1.16R rr null exp -1.163R t -1.16 PF 0 DD 1.2R maxLossRun 1 Sharpe -1 risk 2.9pt
+     ranging 20d                n 101 (7.2/yr) win 37.6% avgW 1.94R avgL -1.03R rr 1.89 exp 0.091R t 0.63 PF 1.14 DD 9.3R maxLossRun 9 Sharpe 0.17 risk 16.4pt
+     trending 20d               n 11 (1.2/yr) win 54.5% avgW 1.96R avgL -0.84R rr 2.34 exp 0.688R t 1.55 PF 2.81 DD 1.1R maxLossRun 2 Sharpe 0.42 risk 14pt
+  -- time (NY)
+     12:00-14:00                n 22 (1.6/yr) win 45.5% avgW 1.97R avgL -1.06R rr 1.85 exp 0.316R t 0.96 PF 1.54 DD 3.3R maxLossRun 3 Sharpe 0.26 risk 14.7pt
+     14:00-15:30                n 19 (2.1/yr) win 26.3% avgW 1.96R avgL -0.95R rr 2.06 exp -0.187R t -0.61 PF 0.73 DD 5.4R maxLossRun 4 Sharpe -0.16 risk 16.5pt
+     10:30-12:00                n 46 (3.5/yr) win 34.8% avgW 1.91R avgL -1.01R rr 1.9 exp 0.008R t 0.04 PF 1.01 DD 12.5R maxLossRun 10 Sharpe 0.01 risk 15.7pt
+     09:35-10:30                n 26 (2.4/yr) win 50% avgW 1.97R avgL -1.05R rr 1.87 exp 0.457R t 1.51 PF 1.87 DD 4.2R maxLossRun 4 Sharpe 0.41 risk 17.4pt
+  -- exit
+     stop                       n 64 (4.6/yr) win 0% avgW 0R avgL -1.06R rr null exp -1.06R t -187.11 PF 0 DD 67.9R maxLossRun 64 Sharpe -2.16 risk 18.1pt
+     time                       n 6 (1.2/yr) win 16.7% avgW 0.9R avgL -0.42R rr 2.15 exp -0.199R t -0.88 PF 0.43 DD 1.7R maxLossRun 4 Sharpe -0.32 risk 10.5pt
+     target                     n 43 (3.3/yr) win 100% avgW 1.97R avgL 0R rr null exp 1.97R t 596.97 PF null DD 0R maxLossRun 0 Sharpe 1.83 risk 13.8pt
+===== Aggressive exit fixed
+  dev 2013-18          n 1319 (219.8/yr) win 42.2% avgW 1.34R avgL -0.93R rr 1.44 exp 0.028R t 0.82 PF 1.05 DD 49.6R maxLossRun 9 Sharpe 0.34 risk 13.5pt
+  validation 2019-22   n 907 (226.8/yr) win 40.2% avgW 1.41R avgL -0.92R rr 1.53 exp 0.015R t 0.36 PF 1.03 DD 42.3R maxLossRun 11 Sharpe 0.18 risk 48.5pt
+  test 2023-26         n 920 (230/yr) win 41.8% avgW 1.27R avgL -0.91R rr 1.39 exp 0.001R t 0.02 PF 1 DD 33.2R maxLossRun 12 Sharpe 0.01 risk 71.1pt
+  all 2013-26          n 3146 (224.7/yr) win 41.5% avgW 1.34R avgL -0.92R rr 1.45 exp 0.016R t 0.74 PF 1.03 DD 49.6R maxLossRun 12 Sharpe 0.2 risk 40.4pt
+  MNQ costs            n 3146 (224.7/yr) win 41.2% avgW 1.32R avgL -0.94R rr 1.41 exp -0.008R t -0.35 PF 0.99 DD 68.2R maxLossRun 12 Sharpe -0.09 risk 40.4pt
+  2x NQ costs          n 3139 (224.2/yr) win 40.8% avgW 1.31R avgL -0.95R rr 1.39 exp -0.025R t -1.16 PF 0.96 DD 105.4R maxLossRun 12 Sharpe -0.31 risk 40.7pt
+  no costs             n 3151 (225.1/yr) win 42.7% avgW 1.36R avgL -0.91R rr 1.5 exp 0.061R t 2.77 PF 1.12 DD 37.4R maxLossRun 12 Sharpe 0.74 risk 40.1pt
+  years: 2013:-0.024(173) 2014:0.073(231) 2015:0.011(234) 2016:-0.121(247) 2017:0.062(213) 2018:0.171(221) 2019:-0.008(224) 2020:-0.066(238) 2021:-0.041(219) 2022:0.177(226) 2023:-0.113(233) 2024:0.085(227) 2025:-0.033(248) 2026:0.075(212)
+  -- direction
+     short                      n 1462 (104.4/yr) win 40.5% avgW 1.49R avgL -0.94R rr 1.59 exp 0.045R t 1.34 PF 1.08 DD 33.1R maxLossRun 11 Sharpe 0.36 risk 43pt
+     long                       n 1684 (120.3/yr) win 42.4% avgW 1.21R avgL -0.91R rr 1.34 exp -0.009R t -0.31 PF 0.98 DD 52R maxLossRun 12 Sharpe -0.08 risk 38.2pt
+  -- model
+     vwapR                      n 2788 (199.1/yr) win 41.6% avgW 1.3R avgL -0.91R rr 1.42 exp 0.008R t 0.37 PF 1.02 DD 42.4R maxLossRun 12 Sharpe 0.1 risk 41.8pt
+     level                      n 107 (7.6/yr) win 35.5% avgW 1.88R avgL -1.06R rr 1.77 exp -0.017R t -0.13 PF 0.97 DD 21.9R maxLossRun 7 Sharpe -0.03 risk 14.1pt
+     orb                        n 165 (11.8/yr) win 43% avgW 1.41R avgL -0.96R rr 1.47 exp 0.06R t 0.61 PF 1.11 DD 14.4R maxLossRun 8 Sharpe 0.16 risk 46.5pt
+     sweep                      n 86 (6.1/yr) win 41.9% avgW 1.94R avgL -1.01R rr 1.93 exp 0.228R t 1.43 PF 1.39 DD 7.1R maxLossRun 7 Sharpe 0.39 risk 16.7pt
+  -- trend
+     ?                          n 47 (47/yr) win 44.7% avgW 1.5R avgL -0.94R rr 1.59 exp 0.15R t 0.77 PF 1.29 DD 6.8R maxLossRun 7 Sharpe 0.86 risk 6.3pt
+     above 50d avg              n 2225 (158.9/yr) win 40.6% avgW 1.29R avgL -0.92R rr 1.4 exp -0.023R t -0.92 PF 0.96 DD 62.4R maxLossRun 12 Sharpe -0.25 risk 32.8pt
+     below 50d avg              n 874 (62.4/yr) win 43.7% avgW 1.43R avgL -0.92R rr 1.56 exp 0.11R t 2.56 PF 1.21 DD 25.7R maxLossRun 9 Sharpe 0.68 risk 61.7pt
+  -- volatility
+     ?                          n 47 (47/yr) win 44.7% avgW 1.5R avgL -0.94R rr 1.59 exp 0.15R t 0.77 PF 1.29 DD 6.8R maxLossRun 7 Sharpe 0.86 risk 6.3pt
+     low vol (quiet prior day)  n 1692 (120.9/yr) win 42.6% avgW 1.32R avgL -0.93R rr 1.42 exp 0.029R t 0.96 PF 1.05 DD 35.4R maxLossRun 9 Sharpe 0.26 risk 36.2pt
+     high vol (busy prior day)  n 1407 (100.5/yr) win 40.1% avgW 1.36R avgL -0.92R rr 1.49 exp -0.003R t -0.09 PF 0.99 DD 54.1R maxLossRun 16 Sharpe -0.03 risk 46.7pt
+  -- trending vs ranging
+     undefined                  n 47 (47/yr) win 44.7% avgW 1.5R avgL -0.94R rr 1.59 exp 0.15R t 0.77 PF 1.29 DD 6.8R maxLossRun 7 Sharpe 0.86 risk 6.3pt
+     trending 20d               n 307 (21.9/yr) win 45.9% avgW 1.29R avgL -0.92R rr 1.4 exp 0.093R t 1.33 PF 1.19 DD 14R maxLossRun 7 Sharpe 0.36 risk 33.1pt
+     ranging 20d                n 2792 (199.4/yr) win 41% avgW 1.34R avgL -0.92R rr 1.46 exp 0.005R t 0.24 PF 1.01 DD 43.9R maxLossRun 12 Sharpe 0.06 risk 41.8pt
+  -- time (NY)
+     12:00-14:00                n 769 (54.9/yr) win 42.5% avgW 1.31R avgL -0.92R rr 1.42 exp 0.025R t 0.58 PF 1.05 DD 40.4R maxLossRun 9 Sharpe 0.16 risk 37pt
+     10:30-12:00                n 1255 (89.6/yr) win 41.7% avgW 1.36R avgL -0.93R rr 1.46 exp 0.022R t 0.64 PF 1.04 DD 66.7R maxLossRun 13 Sharpe 0.17 risk 43.1pt
+     14:00-15:30                n 464 (33.1/yr) win 42.9% avgW 0.98R avgL -0.81R rr 1.21 exp -0.041R t -0.87 PF 0.91 DD 35.5R maxLossRun 7 Sharpe -0.23 risk 35.9pt
+     09:35-10:30                n 658 (47/yr) win 39.1% avgW 1.62R avgL -0.98R rr 1.65 exp 0.034R t 0.66 PF 1.06 DD 33.8R maxLossRun 10 Sharpe 0.17 risk 42.6pt
+  -- exit
+     target                     n 633 (45.2/yr) win 100% avgW 1.99R avgL 0R rr null exp 1.985R t 2829.05 PF null DD 0R maxLossRun 0 Sharpe 7.15 risk 38.2pt
+     time                       n 971 (69.4/yr) win 69.3% avgW 0.73R avgL -0.37R rr 1.98 exp 0.393R t 18.71 PF 4.47 DD 2.2R maxLossRun 4 Sharpe 4.46 risk 45.2pt
+     stop                       n 1542 (110.1/yr) win 0% avgW 0R avgL -1.03R rr null exp -1.029R t -1401.72 PF 0 DD 1586.9R maxLossRun 1542 Sharpe -11.09 risk 38.4pt

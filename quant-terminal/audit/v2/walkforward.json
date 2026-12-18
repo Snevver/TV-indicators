@@ -1,0 +1,104 @@
+{
+ "B": [
+  {
+   "Y": 2016,
+   "models": "level(ignore/ATR)",
+   "n": 12,
+   "expR": -0.205,
+   "totalR": -2.5
+  },
+  {
+   "Y": 2017,
+   "models": "level(ignore/ATR)",
+   "n": 4,
+   "expR": -0.351,
+   "totalR": -1.4
+  },
+  {
+   "Y": 2018,
+   "models": "",
+   "n": 0,
+   "expR": null,
+   "totalR": 0
+  },
+  {
+   "Y": 2019,
+   "models": "sweep(notAgainst/ATR)",
+   "n": 9,
+   "expR": -0.269,
+   "totalR": -2.4
+  },
+  {
+   "Y": 2020,
+   "models": "sweep(notAgainst/ATR) orb(notAgainst/Structure)",
+   "n": 48,
+   "expR": -0.083,
+   "totalR": -4
+  },
+  {
+   "Y": 2021,
+   "models": "sweep(notAgainst/ATR)",
+   "n": 7,
+   "expR": 0.267,
+   "totalR": 1.9
+  },
+  {
+   "Y": 2022,
+   "models": "sweep(notAgainst/ATR)",
+   "n": 7,
+   "expR": 0.276,
+   "totalR": 1.9
+  }
+ ],
+ "C": [
+  {
+   "Y": 2016,
+   "models": "choch(agree/Structure) level(ignore/ATR) orb(agree/Structure)",
+   "n": 81,
+   "expR": -0.097,
+   "totalR": -7.9
+  },
+  {
+   "Y": 2017,
+   "models": "choch(agree/Structure) level(ignore/ATR) orb(ignore/Structure)",
+   "n": 113,
+   "expR": -0.144,
+   "totalR": -16.2
+  },
+  {
+   "Y": 2018,
+   "models": "sweep(notAgainst/ATR) level(ignore/ATR)",
+   "n": 18,
+   "expR": 0.324,
+   "totalR": 5.8
+  },
+  {
+   "Y": 2019,
+   "models": "sweep(notAgainst/ATR) level(ignore/ATR) vwapR(notAgainst/Structure) orb(agree/Structure)",
+   "n": 229,
+   "expR": -0.003,
+   "totalR": -0.6
+  },
+  {
+   "Y": 2020,
+   "models": "sweep(notAgainst/ATR) level(ignore/ATR) vwapR(notAgainst/Structure) orb(notAgainst/Structure)",
+   "n": 272,
+   "expR": -0.069,
+   "totalR": -18.9
+  },
+  {
+   "Y": 2021,
+   "models": "sweep(notAgainst/ATR) level(ignore/ATR) vwapR(ignore/Structure) orb(agree/Structure)",
+   "n": 259,
+   "expR": -0.05,
+   "totalR": -12.9
+  },
+  {
+   "Y": 2022,
+   "models": "sweep(notAgainst/ATR) level(ignore/ATR) orb(ignore/Structure)",
+   "n": 70,
+   "expR": 0.095,
+   "totalR": 6.7
+  }
+ ]
+}

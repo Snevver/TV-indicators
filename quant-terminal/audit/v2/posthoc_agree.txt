@@ -1,0 +1,3 @@
+2013 2022 {"n":13,"perYr":1.6,"win":61.5,"avgWinR":1.97,"avgLossR":-0.65,"rr":3.02,"expR":0.963,"t":2.57,"pf":4.83,"maxDDR":1.1,"maxLossRun":2,"sharpe":0.68,"totalR":12.5,"avgRiskPts":13.2}
+2023 2026 {"n":2,"perYr":1,"win":0,"avgWinR":0,"avgLossR":-1.02,"rr":null,"expR":-1.021,"t":-4819.36,"pf":0,"maxDDR":2,"maxLossRun":2,"sharpe":-1,"totalR":-2,"avgRiskPts":22.8}
+2013 2026 {"n":15,"perYr":1.5,"win":53.3,"avgWinR":1.97,"avgLossR":-0.76,"rr":2.6,"expR":0.698,"t":1.89,"pf":2.97,"maxDDR":2,"maxLossRun":2,"sharpe":0.5,"totalR":10.5,"avgRiskPts":14.5}
