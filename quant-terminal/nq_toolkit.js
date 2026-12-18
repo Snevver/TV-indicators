@@ -1,14 +1,17 @@
 // NQ1! Toolkit for Quant Terminal (port of pine/nq_toolkit.pine). Visual tool only, not a tested edge.
 // Everything on the price chart. Net volume lives in nq_net_volume.js (its own pane).
-// Toggles are int inputs: 1 = on, 0 = off.
+// Toggles are On/Off dropdowns.
 //
 // What changed vs the Pine version (the format only has lines + markers):
-//   - FVG boxes  -> two lines per side: top/bottom of the newest OPEN gap, plus a marker where it formed.
+//   - FVG boxes  -> each open gap is drawn as its own top + bottom line pair (up to 4 per side at once),
+//                   starting at the gap and ending when price fills it. No line ever jumps between gaps.
 //   - BOS/CHoCH  -> marker on the breaking candle (no dashed line back to the swing).
 //   - Dashboard  -> not possible here.
 //   - PDH/PDL and VWAP reset at 18:00 New York (CME session), like NQ1! on TradingView.
 
-const on = (v) => Number(v) === 1;
+const on = (v) => v === 'On' || Number(v) === 1;
+const T = (key, label, def = 'On') => ({ key, label, type: 'select', options: ['On', 'Off'], default: def });
+const SLOTS = 4; // max open FVGs drawn per side
 
 function sessionKeys(bars, resetHour) {
   // Day key in New York time, shifted so the day starts at resetHour (18 = CME session).
@@ -50,23 +53,25 @@ export default {
   name: 'NQ1! Toolkit',
   overlay: true,
   inputs: [
-    { key: 'showVWAP', label: 'Show VWAP (1/0)', type: 'int', default: 1 },
-    { key: 'band1', label: 'VWAP band 1 x stdev (0 = off)', type: 'int', default: 1 },
-    { key: 'band2', label: 'VWAP band 2 x stdev (0 = off)', type: 'int', default: 0 },
-    { key: 'band3', label: 'VWAP band 3 x stdev (0 = off)', type: 'int', default: 0 },
-    { key: 'showEMA9', label: 'Show EMA 9 (1/0)', type: 'int', default: 1 },
-    { key: 'showEMA21', label: 'Show EMA 21 (1/0)', type: 'int', default: 1 },
-    { key: 'showPDH', label: 'Show Previous Day High (1/0)', type: 'int', default: 1 },
-    { key: 'showPDL', label: 'Show Previous Day Low (1/0)', type: 'int', default: 1 },
-    { key: 'resetHour', label: 'Session start hour, New York (18 = CME)', type: 'int', default: 18 },
-    { key: 'showMS', label: 'Show HH/HL/LH/LL (1/0)', type: 'int', default: 1 },
-    { key: 'swingLen', label: 'Swing sensitivity (bars each side)', type: 'int', default: 5 },
-    { key: 'showBOS', label: 'Show BOS (1/0)', type: 'int', default: 1 },
-    { key: 'showCHoCH', label: 'Show CHoCH (1/0)', type: 'int', default: 1 },
-    { key: 'showBullFVG', label: 'Show bullish FVG (1/0)', type: 'int', default: 1 },
-    { key: 'showBearFVG', label: 'Show bearish FVG (1/0)', type: 'int', default: 1 },
-    { key: 'fvgMinPct', label: 'FVG min size, % of ATR (10 = 0.1x)', type: 'int', default: 10 },
-    { key: 'atrLen', label: 'ATR length (for FVG filter)', type: 'int', default: 14 },
+    T('showVWAP', 'Show VWAP'),
+    { key: 'band1', label: 'VWAP band 1 x stdev (0 = off)', type: 'float', default: 1, min: 0 },
+    { key: 'band2', label: 'VWAP band 2 x stdev (0 = off)', type: 'float', default: 0, min: 0 },
+    { key: 'band3', label: 'VWAP band 3 x stdev (0 = off)', type: 'float', default: 0, min: 0 },
+    T('showEMA9', 'Show EMA 9'),
+    T('showEMA21', 'Show EMA 21'),
+    T('showPDH', 'Show Previous Day High'),
+    T('showPDL', 'Show Previous Day Low'),
+    { key: 'resetHour', label: 'Session start hour, New York (18 = CME)', type: 'int', default: 18, min: 0, max: 23 },
+    T('showMS', 'Show HH / HL / LH / LL'),
+    { key: 'swingLen', label: 'Swing sensitivity (bars each side)', type: 'int', default: 5, min: 1, max: 50 },
+    T('showBOS', 'Show BOS'),
+    T('showCHoCH', 'Show CHoCH'),
+    T('showBullFVG', 'Show bullish FVGs'),
+    T('showBearFVG', 'Show bearish FVGs'),
+    { key: 'fvgMinATR', label: 'FVG minimum size (x ATR)', type: 'float', default: 0.1, min: 0 },
+    { key: 'fvgMaxBars', label: 'FVG max length in bars (0 = until filled)', type: 'int', default: 0, min: 0 },
+    T('fvgMarkers', 'FVG text markers', 'Off'),
+    { key: 'atrLen', label: 'ATR length (for FVG filter)', type: 'int', default: 14, min: 1 },
   ],
   outputs: [
     { key: 'vwap', label: 'VWAP', kind: 'line', color: '#2962ff' },
@@ -80,10 +85,12 @@ export default {
     { key: 'ema21', label: 'EMA 21', kind: 'line', color: '#ff9800' },
     { key: 'pdh', label: 'PDH', kind: 'line', color: '#f23645' },
     { key: 'pdl', label: 'PDL', kind: 'line', color: '#00e676' },
-    { key: 'bullFvgTop', label: 'Bull FVG top', kind: 'line', color: '#26a69a' },
-    { key: 'bullFvgBot', label: 'Bull FVG bottom', kind: 'line', color: '#26a69a' },
-    { key: 'bearFvgTop', label: 'Bear FVG top', kind: 'line', color: '#ef5350' },
-    { key: 'bearFvgBot', label: 'Bear FVG bottom', kind: 'line', color: '#ef5350' },
+    ...[...Array(SLOTS).keys()].flatMap((k) => [
+      { key: `bullTop${k}`, label: `Bull FVG ${k + 1} top`, kind: 'line', color: '#26a69a' },
+      { key: `bullBot${k}`, label: `Bull FVG ${k + 1} bottom`, kind: 'line', color: '#26a69a' },
+      { key: `bearTop${k}`, label: `Bear FVG ${k + 1} top`, kind: 'line', color: '#ef5350' },
+      { key: `bearBot${k}`, label: `Bear FVG ${k + 1} bottom`, kind: 'line', color: '#ef5350' },
+    ]),
   ],
 
   calc(bars, p) {
@@ -102,7 +109,8 @@ export default {
       if (i === 0 || day[i] !== day[i - 1]) { sPV = 0; sV = 0; sP2V = 0; }
       const b = bars[i], src = (b.high + b.low + b.close) / 3, v = b.volume || 0;
       sPV += src * v; sV += v; sP2V += src * src * v;
-      if (!on(p.showVWAP) || sV === 0) continue;
+      // First bar of a session stays blank so the line doesn't draw a vertical jump from yesterday.
+      if (!on(p.showVWAP) || sV === 0 || i === 0 || day[i] !== day[i - 1]) continue;
       const vw = sPV / sV, sd = Math.sqrt(Math.max(0, sP2V / sV - vw * vw));
       vwap[i] = vw;
       mults.forEach((m, k) => { if (m > 0) { up[k][i] = vw + sd * m; lo[k][i] = vw - sd * m; } });
@@ -115,7 +123,11 @@ export default {
     const pdh = nul(), pdl = nul();
     let curH = -Infinity, curL = Infinity, prevH = null, prevL = null;
     for (let i = 0; i < n; i++) {
-      if (i > 0 && day[i] !== day[i - 1]) { prevH = curH; prevL = curL; curH = -Infinity; curL = Infinity; }
+      if (i > 0 && day[i] !== day[i - 1]) {
+        prevH = curH; prevL = curL;
+        curH = bars[i].high; curL = bars[i].low;
+        continue; // blank on the session's first bar: a clean step, no diagonal
+      }
       curH = Math.max(curH, bars[i].high); curL = Math.min(curL, bars[i].low);
       if (on(p.showPDH)) pdh[i] = prevH;
       if (on(p.showPDL)) pdl[i] = prevL;
@@ -159,25 +171,55 @@ export default {
       }
     }
 
-    // --- Fair Value Gaps: newest open gap per side, dropped once filled ---
+    // --- Fair Value Gaps: each open gap gets its own line pair (slot) until it's filled ---
     const atr = atrRma(bars, Math.max(1, Number(p.atrLen)));
-    const minFrac = Number(p.fvgMinPct) / 100;
-    const bT = nul(), bB = nul(), sT = nul(), sB = nul();
-    let bull = [], bear = [];
+    const minFrac = Number(p.fvgMinATR);
+    const maxBars = Math.max(0, Number(p.fvgMaxBars));
+    const lines = {};
+    for (let k = 0; k < SLOTS; k++) for (const nm of ['bullTop', 'bullBot', 'bearTop', 'bearBot']) lines[nm + k] = nul();
+    const slots = { bull: new Array(SLOTS).fill(null), bear: new Array(SLOTS).fill(null) };
+    const lastUsed = { bull: new Array(SLOTS).fill(-9), bear: new Array(SLOTS).fill(-9) };
+    const openGap = (side, top, bot, i) => {
+      // A slot is only reused after a blank bar, so a new gap never joins the previous gap's line.
+      let k = slots[side].findIndex((g, s) => g === null && lastUsed[side][s] < i - 1);
+      if (k < 0) {
+        // All slots busy: drop the oldest open gap (it ends now, the new one starts next bar).
+        let oldest = -1;
+        slots[side].forEach((g, s) => { if (g && (oldest < 0 || g.start < slots[side][oldest].start)) oldest = s; });
+        if (oldest >= 0) slots[side][oldest] = null;
+        return;
+      }
+      slots[side][k] = { top, bot, start: i };
+    };
     for (let i = 2; i < n; i++) {
       const b = bars[i], minGap = minFrac * (atr[i] || 0);
-      bull = bull.filter((g) => b.low > g.bot);   // fully traded through = filled
-      bear = bear.filter((g) => b.high < g.top);
-      if (on(p.showBullFVG) && b.low - bars[i - 2].high > 0 && b.low - bars[i - 2].high >= minGap) {
-        bull.push({ top: b.low, bot: bars[i - 2].high });
-        markers.push({ time: bars[i - 1].time, position: 'belowBar', shape: 'square', color: BULL, text: 'FVG' });
+      for (const side of ['bull', 'bear']) {
+        for (let k = 0; k < SLOTS; k++) {
+          const g = slots[side][k];
+          if (!g) continue;
+          const filled = side === 'bull' ? b.low <= g.bot : b.high >= g.top; // traded all the way through
+          const tooOld = maxBars > 0 && i - g.start > maxBars;
+          if (filled || tooOld) slots[side][k] = null;
+        }
       }
-      if (on(p.showBearFVG) && bars[i - 2].low - b.high > 0 && bars[i - 2].low - b.high >= minGap) {
-        bear.push({ top: bars[i - 2].low, bot: b.high });
-        markers.push({ time: bars[i - 1].time, position: 'aboveBar', shape: 'square', color: BEAR, text: 'FVG' });
+      const bullGap = b.low - bars[i - 2].high, bearGap = bars[i - 2].low - b.high;
+      if (on(p.showBullFVG) && bullGap > 0 && bullGap >= minGap) {
+        openGap('bull', b.low, bars[i - 2].high, i);
+        if (on(p.fvgMarkers)) markers.push({ time: bars[i - 1].time, position: 'belowBar', shape: 'square', color: BULL, text: 'FVG' });
       }
-      if (bull.length) { const g = bull[bull.length - 1]; bT[i] = g.top; bB[i] = g.bot; }
-      if (bear.length) { const g = bear[bear.length - 1]; sT[i] = g.top; sB[i] = g.bot; }
+      if (on(p.showBearFVG) && bearGap > 0 && bearGap >= minGap) {
+        openGap('bear', bars[i - 2].low, b.high, i);
+        if (on(p.fvgMarkers)) markers.push({ time: bars[i - 1].time, position: 'aboveBar', shape: 'square', color: BEAR, text: 'FVG' });
+      }
+      for (const side of ['bull', 'bear']) {
+        for (let k = 0; k < SLOTS; k++) {
+          const g = slots[side][k];
+          if (!g) continue;
+          lines[side + 'Top' + k][i] = g.top;
+          lines[side + 'Bot' + k][i] = g.bot;
+          lastUsed[side][k] = i;
+        }
+      }
     }
 
     markers.sort((a, b) => a.time - b.time);
@@ -185,7 +227,7 @@ export default {
       vwap, up1: up[0], lo1: lo[0], up2: up[1], lo2: lo[1], up3: up[2], lo3: lo[2],
       ema9: on(p.showEMA9) ? e9 : nul(), ema21: on(p.showEMA21) ? e21 : nul(),
       pdh, pdl,
-      bullFvgTop: bT, bullFvgBot: bB, bearFvgTop: sT, bearFvgBot: sB,
+      ...lines,
       markers,
     };
   },
