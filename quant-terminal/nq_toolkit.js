@@ -84,6 +84,8 @@ function buildHTF(bars, nClosed, step, htf, dayKeys) {
       cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); cur.close = b.close; cur.lastI = i;
     }
   }
+  // The oldest bucket is incomplete when the chart data starts after its start (or always, for futures days).
+  if (out.length && (htf === '1D (futures day)' || bars[0].time > out[0].key * HTF_SEC[htf])) out.shift();
   // Drop the newest bucket unless it is finished: a later chart candle (even the forming one) is in a new
   // bucket, or (time-based buckets) the last closed chart candle ends exactly at the bucket's end.
   if (out.length) {
@@ -227,7 +229,10 @@ export default {
     const markers = [];
     // Is the newest bar still forming? (its period hasn't ended yet). Swings, BOS/CHoCH and new FVGs
     // only use CLOSED bars, so nothing appears on the live candle and then vanishes.
-    const step = n > 1 ? bars[n - 1].time - bars[n - 2].time : 0;
+    // Bar length = smallest gap between recent bars. (Just using the last two bars broke right after the
+    // daily 17:00-18:00 halt and weekends: the gap looked like the bar length.)
+    let step = 0;
+    for (let k = Math.max(1, n - 50); k < n; k++) { const g = bars[k].time - bars[k - 1].time; if (g > 0 && (step === 0 || g < step)) step = g; }
     const forming = n > 0 && step > 0 && bars[n - 1].time + step > Date.now() / 1000;
     const nClosed = forming ? n - 1 : n;
     const BULL = '#26a69a', BEAR = '#ef5350';
@@ -365,7 +370,10 @@ export default {
       const bullGap = b.low - bars[i - 2].high, bearGap = bars[i - 2].low - b.high;
       const add = (side, top, bottom) => {
         openGaps[side].push({ side, from: bars[i - 2].time, start: i, top, bottom, status: 'FRESH' });
-        if (openGaps[side].length > maxOpen) openGaps[side].shift();
+        if (openGaps[side].length > maxOpen) { // oldest open zone ends here instead of vanishing from history
+          const old = openGaps[side].shift(); old.status = 'EXPIRED';
+          if (on(p.fvgKeepFilled)) closed.push({ ...old, to: b.time, color: FADED[side] });
+        }
       };
       const closedBar = isClosed; // candle 3 must have closed before a gap counts
       if (closedBar && on(p.showBullFVG) && bullGap > 0 && bullGap >= minGap) {
@@ -530,11 +538,14 @@ export default {
         for (let b2 = a - 1; b2 >= Math.max(0, a - 6); b2--) {
           const prev = list[b2];
           if (Math.abs(cur.price - prev.price) > tol) continue;
-          // the earlier swing must still be intact: no CLOSE beyond it between the two swings
+          // The earlier swing must still be intact: no candle between the two swings traded beyond the
+          // pair's level (a wick through it already took that liquidity). Candles after the second swing
+          // up to its confirmation are inside the pivot window, so they can't be beyond it.
+          const lvl = side === 'high' ? Math.max(cur.price, prev.price) : Math.min(cur.price, prev.price);
           let intact = true;
-          for (let k = prev.j + 1; k <= cur.confirmI; k++) if (side === 'high' ? close[k] > prev.price : close[k] < prev.price) { intact = false; break; }
+          for (let k = prev.j + 1; k < cur.j; k++) if (side === 'high' ? bars[k].high > lvl : bars[k].low < lvl) { intact = false; break; }
           if (!intact) continue;
-          out.push({ name: side === 'high' ? 'EQH' : 'EQL', side, price: side === 'high' ? Math.max(cur.price, prev.price) : Math.min(cur.price, prev.price), fromTime: prev.time, active: cur.confirmI + 1 });
+          out.push({ name: side === 'high' ? 'EQH' : 'EQL', side, price: lvl, fromTime: prev.time, active: cur.confirmI + 1 });
           break;
         }
       }
@@ -579,11 +590,19 @@ export default {
         for (let k = 0; k < act.length - 12; k++) { act[k].status = 'DROPPED'; act[k].endI = i; }
       }
     }
+    // Several levels swept by the same candle in the same direction are ONE event: one marker naming all.
+    const sweepEvents = [];
+    for (const s2 of sweeps) {
+      const same = sweepEvents.find((e) => e.i === s2.i && e.dir === s2.dir);
+      if (same) { if (!same.names.includes(s2.name)) same.names.push(s2.name); }
+      else sweepEvents.push({ i: s2.i, dir: s2.dir, names: [s2.name] });
+    }
+    sweepEvents.forEach((e) => { e.name = e.names.join('+'); });
     if (on(p.showSweeps)) {
-      for (const s2 of sweeps) {
-        markers.push(s2.dir === 'bull'
-          ? { time: bars[s2.i].time, position: 'belowBar', shape: 'arrowUp', color: BULL, text: `sweep ${s2.name}` }
-          : { time: bars[s2.i].time, position: 'aboveBar', shape: 'arrowDown', color: BEAR, text: `sweep ${s2.name}` });
+      for (const e of sweepEvents) {
+        markers.push(e.dir === 'bull'
+          ? { time: bars[e.i].time, position: 'belowBar', shape: 'arrowUp', color: BULL, text: `sweep ${e.name}` }
+          : { time: bars[e.i].time, position: 'aboveBar', shape: 'arrowDown', color: BEAR, text: `sweep ${e.name}` });
       }
     }
     // equal highs/lows drawn as dotted lines (last 15), until swept/broken or up to now
@@ -591,7 +610,7 @@ export default {
       segments.push({ from: lv.fromTime, to: lv.endI != null ? bars[lv.endI].time : lastTime, price: lv.price, color: lv.side === 'high' ? 'rgba(239,83,80,0.7)' : 'rgba(38,166,154,0.7)', dashed: true });
     }
     const activeLevels = levels.filter((x) => x.status === 'ACTIVE');
-    const recentSweep = sweeps.length && nClosed - 1 - sweeps[sweeps.length - 1].i < Number(p.sweepRecent) ? sweeps[sweeps.length - 1] : null;
+    const recentSweep = sweepEvents.length && nClosed - 1 - sweepEvents[sweepEvents.length - 1].i < Number(p.sweepRecent) ? sweepEvents[sweepEvents.length - 1] : null;
 
     // ===== Higher timeframe (complete higher-timeframe candles only) =====
     let htfRead = null, htfNote = '';
