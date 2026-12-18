@@ -1,0 +1,45 @@
+{
+ "copiedHelpersIdentical": [
+  [
+   "function sessionKeys(",
+   true
+  ],
+  [
+   "function ema(",
+   true
+  ],
+  [
+   "function atrRma(",
+   true
+  ],
+  [
+   "function nyClock(",
+   true
+  ],
+  [
+   "const hhmmToMin",
+   true
+  ]
+ ],
+ "trendSeriesVsReadTrend": {
+  "candles": 1443,
+  "mismatches": 0
+ },
+ "htfCandles": {
+  "candles": 301,
+  "wrongOHLC": 0,
+  "usedBeforeComplete": 0,
+  "firstCandleStarts": "2024-01-02T15:00:00.000Z",
+  "dataStarts": "2024-01-02T14:20:00.000Z"
+ },
+ "mirror": {
+  "signals": 17,
+  "mirrored": 17,
+  "unmatched": 0
+ },
+ "mirrorDefaults": {
+  "signals": 4,
+  "mirrored": 4,
+  "sameTimes": 4
+ }
+}

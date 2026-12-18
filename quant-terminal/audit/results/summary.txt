@@ -1,0 +1,120 @@
+FINAL_shipped_defaults
+    dev   n30 win56.7% R2 0.352 (t2.27) R1 0.24 R3 0.359 rand -0.047 net$7216
+    oos   n11 win36.4% R2 -0.246 (t-0.75) R1 -0.094 R3 -0.246 rand 0.071 net$-6402
+    final n15 win60% R2 0.36 (t1.24) R1 0.211 R3 0.477 rand 0.014 net$21588
+    all   n56 win53.6% R2 0.237 (t1.8) R1 0.167 R3 0.272 rand -0.007 net$22402
+V0_default_as_built
+    dev   n1 win100% R2 1.993 (t1.99) R1 0.993 R3 2.993 rand 0.382 net$1378
+    oos   n0 
+    final n1 win100% R2 0.46 (t0.46) R1 0.46 R3 0.46 rand 0.467 net$623
+    all   n2 win100% R2 1.227 (t1.6) R1 0.727 R3 1.727 rand 0.424 net$2001
+V1_h1_not_against
+    dev   n8 win62.5% R2 0.394 (t0.92) R1 0.12 R3 0.519 rand 0.021 net$1377
+    oos   n2 win100% R2 0.905 (t1.55) R1 0.659 R3 0.905 rand 0.371 net$4698
+    final n6 win66.7% R2 0.488 (t1.08) R1 0.351 R3 0.448 rand 0.041 net$3470
+    all   n16 win68.8% R2 0.493 (t1.83) R1 0.274 R3 0.541 rand 0.072 net$9545
+V2_swing3
+    dev   n2 win100% R2 1.207 (t1.53) R1 0.991 R3 1.313 rand 0.212 net$1947
+    oos   n0 
+    final n1 win100% R2 0.46 (t0.46) R1 0.46 R3 0.46 rand 0.138 net$623
+    all   n3 win100% R2 0.958 (t1.85) R1 0.814 R3 1.028 rand 0.187 net$2570
+V3_h1_not_against_swing3
+    dev   n13 win69.2% R2 0.442 (t1.63) R1 0.287 R3 0.458 rand -0.028 net$3232
+    oos   n3 win33.3% R2 -0.175 (t-0.21) R1 0.329 R3 -0.175 rand 0.232 net$1367
+    final n10 win60% R2 0.173 (t0.53) R1 0.131 R3 0.149 rand -0.086 net$967
+    all   n26 win61.5% R2 0.267 (t1.33) R1 0.232 R3 0.266 rand -0.021 net$5565
+V4_V3_plus_equal_levels
+    dev   n277 win42.6% R2 -0.04 (t-0.63) R1 -0.056 R3 -0.041 rand -0.022 net$-729
+    oos   n39 win43.6% R2 0.04 (t0.22) R1 0.072 R3 0.077 rand -0.056 net$-2
+    final n66 win43.9% R2 -0.05 (t-0.38) R1 -0.041 R3 -0.033 rand 0.035 net$-5715
+    all   n382 win42.9% R2 -0.033 (t-0.62) R1 -0.04 R3 -0.027 rand -0.015 net$-6446
+V5_V3_max_risk_6ATR
+    dev   n30 win56.7% R2 0.352 (t2.27) R1 0.24 R3 0.359 rand -0.058 net$7216
+    oos   n11 win36.4% R2 -0.246 (t-0.75) R1 -0.094 R3 -0.246 rand -0.013 net$-6402
+    final n15 win60% R2 0.36 (t1.24) R1 0.211 R3 0.477 rand -0.105 net$21588
+    all   n56 win53.6% R2 0.237 (t1.8) R1 0.167 R3 0.272 rand -0.062 net$22402
+V6_V3_no_HTF
+    dev   n27 win48.1% R2 -0.014 (t-0.07) R1 -0.04 R3 -0.006 rand -0.075 net$2038
+    oos   n8 win37.5% R2 0.007 (t0.02) R1 0.207 R3 0.132 rand -0.122 net$781
+    final n18 win50% R2 0.081 (t0.33) R1 0.008 R3 0.123 rand -0.007 net$-1346
+    all   n53 win47.2% R2 0.021 (t0.15) R1 0.014 R3 0.059 rand -0.059 net$1473
+V7_V3_no_score
+    dev   n24 win50% R2 0.093 (t0.45) R1 0.136 R3 0.093 rand -0.010 net$2181
+    oos   n7 win42.9% R2 0.103 (t0.24) R1 0.197 R3 0.103 rand 0.068 net$2151
+    final n14 win57.1% R2 -0.008 (t-0.03) R1 0.022 R3 -0.025 rand -0.132 net$-952
+    all   n45 win51.1% R2 0.064 (t0.43) R1 0.11 R3 0.058 rand -0.036 net$3380
+V8_V3_req_VWAP
+    dev   n7 win85.7% R2 0.525 (t1.45) R1 0.409 R3 0.555 rand 0.070 net$2808
+    oos   n3 win33.3% R2 -0.175 (t-0.21) R1 0.329 R3 -0.175 rand 0.146 net$1367
+    final n6 win50% R2 0.106 (t0.23) R1 0.107 R3 0.066 rand -0.028 net$-130
+    all   n16 win62.5% R2 0.237 (t0.88) R1 0.281 R3 0.235 rand 0.048 net$4044
+V9_V3_req_EMA
+    dev   n5 win80% R2 0.254 (t0.66) R1 0.291 R3 0.254 rand -0.053 net$636
+    oos   n2 win50% R2 0.241 (t0.19) R1 0.998 R3 0.241 rand -0.126 net$2629
+    final n6 win50% R2 -0.012 (t-0.03) R1 0.017 R3 -0.012 rand 0.144 net$-1410
+    all   n13 win61.5% R2 0.129 (t0.49) R1 0.273 R3 0.129 rand 0.027 net$1856
+V10_V3_req_VWAP_EMA
+    dev   n5 win80% R2 0.254 (t0.66) R1 0.291 R3 0.254 rand -0.053 net$636
+    oos   n2 win50% R2 0.241 (t0.19) R1 0.998 R3 0.241 rand -0.126 net$2629
+    final n4 win25% R2 -0.491 (t-1.48) R1 -0.338 R3 -0.491 rand -0.014 net$-4152
+    all   n11 win54.5% R2 -0.019 (t-0.07) R1 0.191 R3 -0.019 rand -0.052 net$-887
+V11_V3_req_vol
+    dev   n13 win69.2% R2 0.442 (t1.63) R1 0.287 R3 0.458 rand -0.028 net$3232
+    oos   n3 win33.3% R2 -0.175 (t-0.21) R1 0.329 R3 -0.175 rand 0.232 net$1367
+    final n9 win55.6% R2 0.141 (t0.39) R1 0.094 R3 0.115 rand -0.095 net$344
+    all   n25 win60% R2 0.26 (t1.24) R1 0.223 R3 0.258 rand -0.021 net$4942
+V12_V3_req_FVG
+    dev   n12 win66.7% R2 0.364 (t1.29) R1 0.229 R3 0.382 rand -0.012 net$2618
+    oos   n2 win50% R2 0.241 (t0.19) R1 -0.005 R3 0.241 rand 0.104 net$2766
+    final n10 win60% R2 0.173 (t0.53) R1 0.131 R3 0.149 rand 0.055 net$967
+    all   n24 win62.5% R2 0.274 (t1.33) R1 0.168 R3 0.273 rand 0.026 net$6352
+V13_V3_room_2R
+    dev   n7 win57.1% R2 0.354 (t0.95) R1 0.184 R3 0.354 rand 0.009 net$785
+    oos   n0 
+    final n6 win83.3% R2 0.58 (t1.36) R1 0.443 R3 0.54 rand 0.089 net$4639
+    all   n13 win69.2% R2 0.458 (t1.69) R1 0.303 R3 0.44 rand 0.046 net$5424
+V14_V3_no_15M
+    dev   n20 win60% R2 0.225 (t1.02) R1 0.19 R3 0.236 rand -0.119 net$3349
+    oos   n5 win40% R2 0.093 (t0.14) R1 0.196 R3 0.293 rand -0.040 net$1142
+    final n12 win58.3% R2 0.276 (t0.87) R1 0.157 R3 0.339 rand -0.006 net$2103
+    all   n37 win56.8% R2 0.224 (t1.28) R1 0.18 R3 0.277 rand -0.072 net$6595
+V15_V3_h1_must_agree_swing3_m15_ignore
+    dev   n2 win100% R2 1.207 (t1.53) R1 0.991 R3 1.313 rand 0.212 net$1947
+    oos   n0 
+    final n1 win100% R2 0.46 (t0.46) R1 0.46 R3 0.46 rand 0.138 net$623
+    all   n3 win100% R2 0.958 (t1.85) R1 0.814 R3 1.028 rand 0.187 net$2570
+V16_sweep_alone
+    dev   n274 win36.5% R2 -0.003 (t-0.04) R1 -0.08 R3 0.022 rand -0.133 net$246
+    oos   n132 win31.8% R2 -0.084 (t-0.68) R1 -0.195 R3 0.014 rand -0.095 net$-104
+    final n168 win38.1% R2 0.104 (t0.92) R1 0.007 R3 0.125 rand -0.088 net$24362
+    all   n574 win35.9% R2 0.01 (t0.16) R1 -0.081 R3 0.05 rand -0.111 net$24504
+V17_structure_alone
+    dev   n4000 win42% R2 -0.055 (t-3.39) R1 -0.049 R3 -0.05 rand -0.049 net$-61993
+    oos   n1886 win42.2% R2 -0.042 (t-1.74) R1 -0.041 R3 -0.028 rand -0.008 net$-61005
+    final n2284 win42.6% R2 -0.035 (t-1.64) R1 -0.043 R3 -0.036 rand -0.009 net$-157031
+    all   n8170 win42.2% R2 -0.047 (t-4.08) R1 -0.046 R3 -0.041 rand -0.028 net$-280029
+V18_HTF_plus_structure
+    dev   n842 win44.7% R2 -0.045 (t-1.32) R1 -0.033 R3 -0.04 rand -0.039 net$-13981
+    oos   n370 win48.4% R2 0.025 (t0.46) R1 0.007 R3 0.02 rand 0.013 net$-12328
+    final n441 win42.4% R2 -0.085 (t-1.8) R1 -0.078 R3 -0.08 rand -0.005 net$-42960
+    all   n1653 win44.9% R2 -0.04 (t-1.63) R1 -0.036 R3 -0.037 rand -0.018 net$-69269
+V19_HTF_plus_sweep
+    dev   n51 win39.2% R2 0.097 (t0.46) R1 0.025 R3 0.164 rand -0.161 net$89
+    oos   n22 win45.5% R2 0.292 (t0.91) R1 -0.026 R3 0.154 rand -0.026 net$2907
+    final n26 win30.8% R2 -0.106 (t-0.38) R1 -0.098 R3 -0.261 rand -0.086 net$-1061
+    all   n99 win38.4% R2 0.087 (t0.59) R1 -0.018 R3 0.05 rand -0.111 net$1935
+V20_sweep_plus_structure_only
+    dev   n52 win36.5% R2 -0.159 (t-1.14) R1 -0.073 R3 -0.12 rand -0.036 net$907
+    oos   n14 win50% R2 0.224 (t0.76) R1 0.288 R3 0.296 rand -0.005 net$5607
+    final n31 win45.2% R2 -0.122 (t-0.74) R1 -0.065 R3 -0.098 rand 0.027 net$-8130
+    all   n97 win41.2% R2 -0.092 (t-0.92) R1 -0.018 R3 -0.053 rand -0.011 net$-1616
+V21_V3_no_session_filter
+    dev   n16 win56.3% R2 0.202 (t0.79) R1 0.077 R3 0.215 rand -0.056 net$1897
+    oos   n6 win50% R2 0.214 (t0.38) R1 0.326 R3 -0.287 rand 0.080 net$3721
+    final n17 win35.3% R2 -0.315 (t-1.32) R1 -0.34 R3 -0.329 rand -0.044 net$-6083
+    all   n39 win46.2% R2 -0.021 (t-0.12) R1 -0.066 R3 -0.099 rand -0.030 net$-466
+V22_HTF_plus_VWAP_EMA_structure
+    dev   n536 win46.5% R2 -0.016 (t-0.4) R1 0.018 R3 -0.009 rand -0.021 net$-12470
+    oos   n255 win49% R2 -0.002 (t-0.03) R1 0.005 R3 -0.013 rand 0.001 net$-14319
+    final n299 win42.5% R2 -0.064 (t-1.13) R1 -0.047 R3 -0.061 rand -0.000 net$-13404
+    all   n1090 win46% R2 -0.026 (t-0.89) R1 -0.002 R3 -0.024 rand -0.010 net$-40193

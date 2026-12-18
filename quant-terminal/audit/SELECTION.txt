@@ -1,0 +1,1 @@
+Selection rule (fixed before looking at 2020+): highest dev t-stat among variants with >= 20 dev trades -> V5_V3_max_risk_6ATR (dev n30, +0.35R, t 2.27). Chosen Fri Dec 18 14:30:10 UTC 2026
