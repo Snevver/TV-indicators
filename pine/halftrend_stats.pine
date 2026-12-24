@@ -1,0 +1,227 @@
+//@version=6
+// Copyright (c) 2021-present, Alex Orekhov (everget)
+// HalfTrend script may be freely distributed under the terms of the GPL-3.0 license.
+// Modified 2026-12-24: added the stats panel. The HalfTrend line and its signals are unchanged.
+indicator('HalfTrend + Stats', overlay = true)
+
+const string calcGroup = 'Calculation'
+amplitude = input.int(2, title = 'Amplitude', group = calcGroup)
+channelDeviation = input.int(2, title = 'Channel Deviation', group = calcGroup)
+
+const string visualGroup = 'Visuals'
+showArrows = input.bool(true, title = 'Show Arrows', group = visualGroup)
+showChannels = input.bool(true, title = 'Show Channels', group = visualGroup)
+showLabels = input.bool(true, title = 'Show Buy/Sell Labels', group = visualGroup)
+
+const string statsGroup = 'Stats panel'
+showStats = input.bool(true, title = 'Show Stats', group = statsGroup)
+statsPos = input.string('Top right', title = 'Position', options = ['Top right', 'Middle right', 'Bottom right', 'Top left', 'Bottom left'], group = statsGroup)
+statsSize = input.string('Small', title = 'Text size', options = ['Tiny', 'Small', 'Normal'], group = statsGroup)
+tradeDir = input.string('Both', title = 'Trades', options = ['Both', 'Long only', 'Short only'], group = statsGroup)
+fromTime = input.time(timestamp('01 Jan 2000 00:00 +0000'), title = 'Count from', group = statsGroup)
+qty = input.float(1, title = 'Contracts / units', minval = 0.0001, group = statsGroup)
+commission = input.float(0.62, title = 'Commission per side, per contract', minval = 0, step = 0.01, group = statsGroup, tooltip = 'In the currency of the chart. The default is meant for MNQ. Change it for anything else.')
+slippageTicks = input.float(1, title = 'Slippage per side (ticks)', minval = 0, step = 0.5, group = statsGroup)
+
+//---
+
+var int trend = 0
+var int nextTrend = 0
+var float maxLowPrice = nz(low[1], low)
+var float minHighPrice = nz(high[1], high)
+
+var float up = 0.0
+var float down = 0.0
+float atrHigh = 0.0
+float atrLow = 0.0
+float arrowUp = na
+float arrowDown = na
+
+atr2 = ta.atr(100) / 2
+dev = channelDeviation * atr2
+
+highPrice = high[math.abs(ta.highestbars(amplitude))]
+lowPrice = low[math.abs(ta.lowestbars(amplitude))]
+highma = ta.sma(high, amplitude)
+lowma = ta.sma(low, amplitude)
+
+if nextTrend == 1
+    maxLowPrice := math.max(lowPrice, maxLowPrice)
+
+    if highma < maxLowPrice and close < nz(low[1], low)
+        trend := 1
+        nextTrend := 0
+        minHighPrice := highPrice
+        minHighPrice
+else
+    minHighPrice := math.min(highPrice, minHighPrice)
+
+    if lowma > minHighPrice and close > nz(high[1], high)
+        trend := 0
+        nextTrend := 1
+        maxLowPrice := lowPrice
+        maxLowPrice
+
+if trend == 0
+    if not na(trend[1]) and trend[1] != 0
+        up := na(down[1]) ? down : down[1]
+        arrowUp := up - atr2
+        arrowUp
+    else
+        up := na(up[1]) ? maxLowPrice : math.max(maxLowPrice, up[1])
+        up
+    atrHigh := up + dev
+    atrLow := up - dev
+    atrLow
+else
+    if not na(trend[1]) and trend[1] != 1
+        down := na(up[1]) ? up : up[1]
+        arrowDown := down + atr2
+        arrowDown
+    else
+        down := na(down[1]) ? minHighPrice : math.min(minHighPrice, down[1])
+        down
+    atrHigh := down + dev
+    atrLow := down - dev
+    atrLow
+
+ht = trend == 0 ? up : down
+
+const color buyColor = color.blue
+const color sellColor = color.red
+const color textColor = color.white
+const color buyFillColor = color.new(buyColor, 85)
+const color sellFillColor = color.new(sellColor, 85)
+
+htColor = trend == 0 ? buyColor : sellColor
+htPlot = plot(ht, title = 'HalfTrend', linewidth = 2, color = htColor)
+
+atrHighPlot = plot(showChannels ? atrHigh : na, title = 'ATR High', style = plot.style_circles, color = sellColor)
+atrLowPlot = plot(showChannels ? atrLow : na, title = 'ATR Low', style = plot.style_circles, color = buyColor)
+
+fill(htPlot, atrHighPlot, title = 'ATR High Ribbon', color = sellFillColor)
+fill(htPlot, atrLowPlot, title = 'ATR Low Ribbon', color = buyFillColor)
+
+buySignal = not na(arrowUp) and trend == 0 and trend[1] == 1
+sellSignal = not na(arrowDown) and trend == 1 and trend[1] == 0
+
+plotshape(showArrows and buySignal ? atrLow : na, title = 'Arrow Up', style = shape.triangleup, location = location.absolute, size = size.tiny, color = buyColor)
+plotshape(showArrows and sellSignal ? atrHigh : na, title = 'Arrow Down', style = shape.triangledown, location = location.absolute, size = size.tiny, color = sellColor)
+
+plotshape(showLabels and buySignal ? atrLow : na, title = 'Buy Label', text = 'Buy', location = location.absolute, style = shape.labelup, size = size.tiny, color = buyColor, textcolor = textColor)
+plotshape(showLabels and sellSignal ? atrHigh : na, title = 'Sell Label', text = 'Sell', location = location.absolute, style = shape.labeldown, size = size.tiny, color = sellColor, textcolor = textColor)
+
+alertcondition(buySignal, title = 'HalfTrend Buy', message = 'HalfTrend Buy, {{exchange}}:{{ticker}}')
+alertcondition(sellSignal, title = 'HalfTrend Sell', message = 'HalfTrend Sell, {{exchange}}:{{ticker}}')
+
+//--- Stats: a trade runs from one signal to the opposite signal.
+// A signal counts once its bar has closed, and is filled at the NEXT bar's open.
+
+costPerTrade = 2 * qty * (commission + slippageTicks * syminfo.mintick * syminfo.pointvalue)
+
+// result of one trade after costs, in the chart's currency
+netPL(int side, float entry, float exit) =>
+    side * (exit - entry) * syminfo.pointvalue * qty - costPerTrade
+
+var int pos = 0 // 1 long, -1 short, 0 flat
+var int target = 0 // position wanted at the next bar's open
+var float entryPrice = na
+var int firstTime = na
+var float firstPrice = na
+
+var int trades = 0
+var int wins = 0
+var float grossWin = 0.0
+var float grossLoss = 0.0
+var float longNet = 0.0
+var float shortNet = 0.0
+var float sumSq = 0.0
+var float peak = 0.0
+var float maxDD = 0.0
+
+// 1) fill the previous bar's signal at this bar's open
+if target != pos
+    if pos != 0
+        float r = netPL(pos, entryPrice, open)
+        trades += 1
+        sumSq += r * r
+        if r > 0
+            wins += 1
+            grossWin += r
+        else
+            grossLoss -= r
+        if pos == 1
+            longNet += r
+        else
+            shortNet += r
+    pos := target
+    entryPrice := pos != 0 ? open : na
+    if na(firstTime)
+        firstTime := time
+        firstPrice := open
+
+net = grossWin - grossLoss
+openPL = pos != 0 ? netPL(pos, entryPrice, close) : 0.0
+
+// 2) on the closed bar: update the drawdown (open trade included) and read the signal
+if barstate.isconfirmed
+    peak := math.max(peak, net + openPL)
+    maxDD := math.max(maxDD, peak - net - openPL)
+    if time >= fromTime
+        if buySignal
+            target := tradeDir == 'Short only' ? 0 : 1
+        if sellSignal
+            target := tradeDir == 'Long only' ? 0 : -1
+
+//--- Panel
+
+const color goodColor = #66bb6a
+const color badColor = #ef5350
+const color dimColor = #b0b0b0
+
+tablePos = switch statsPos
+    'Middle right' => position.middle_right
+    'Bottom right' => position.bottom_right
+    'Top left' => position.top_left
+    'Bottom left' => position.bottom_left
+    => position.top_right
+cellSize = statsSize == 'Tiny' ? size.tiny : statsSize == 'Normal' ? size.normal : size.small
+
+money(float x) =>
+    na(x) ? '-' : (x < 0 ? '-' : '') + str.tostring(math.abs(x), math.abs(x) >= 1000 ? '#,##0' : '#,##0.00')
+signColor(float x) =>
+    na(x) or x == 0 ? color.white : x > 0 ? goodColor : badColor
+
+var table panel = table.new(tablePos, 2, 16, bgcolor = color.new(#111111, 10), border_color = #333333, border_width = 1)
+
+row(int r, string name, string value, color c, string tip = '') =>
+    table.cell(panel, 0, r, name, text_color = dimColor, text_size = cellSize, text_halign = text.align_left, tooltip = tip)
+    table.cell(panel, 1, r, value, text_color = c, text_size = cellSize, text_halign = text.align_right, tooltip = tip)
+
+if barstate.islast and showStats
+    int losses = trades - wins
+    float avgTrade = trades > 0 ? net / trades : na
+    float avgWin = wins > 0 ? grossWin / wins : na
+    float avgLoss = losses > 0 ? grossLoss / losses : na
+    float pf = grossLoss > 0 ? grossWin / grossLoss : na
+    float sd = trades > 1 ? math.sqrt(math.max(0, sumSq - trades * avgTrade * avgTrade) / (trades - 1)) : na
+    float tVal = sd > 0 ? avgTrade / sd * math.sqrt(trades) : na
+    float hold = na(firstPrice) ? na : (close - firstPrice) * syminfo.pointvalue * qty
+
+    table.cell(panel, 0, 0, 'HalfTrend stats (' + syminfo.currency + ', after costs)', text_color = color.white, text_size = cellSize, bgcolor = #263238)
+    table.merge_cells(panel, 0, 0, 1, 0)
+    row(1, 'Net P/L', money(net), signColor(net), 'All closed trades, after commission and slippage. The open trade is not included.')
+    row(2, 'Open trade', pos == 0 ? 'flat' : (pos == 1 ? 'long ' : 'short ') + money(openPL), pos == 0 ? color.white : signColor(openPL), 'P/L if the open trade closed now, after costs.')
+    row(3, 'Just holding', money(hold), signColor(hold), 'Buying the same size at the first trade and never selling. No costs taken off.')
+    row(4, 'Profit factor', na(pf) ? '-' : str.tostring(pf, '0.00'), na(pf) ? color.white : signColor(pf - 1), 'Total won divided by total lost. Below 1 means it loses money.')
+    row(5, 'Max drawdown', maxDD > 0 ? '-' + money(maxDD) : money(0), color.white, 'Biggest drop from a high point, measured at bar closes with the open trade included. Drops inside a bar can be deeper.')
+    row(6, 'Trades', str.tostring(trades), color.white, 'Closed trades.')
+    row(7, 'Win rate', trades > 0 ? str.tostring(100.0 * wins / trades, '0.0') + '%' : '-', color.white)
+    row(8, 'Avg win', money(avgWin), color.white)
+    row(9, 'Avg loss', na(avgLoss) ? '-' : money(-avgLoss), color.white)
+    row(10, 'Avg win / avg loss', na(avgWin / avgLoss) ? '-' : str.tostring(avgWin / avgLoss, '0.00'), color.white)
+    row(11, 'Avg per trade', money(avgTrade), signColor(avgTrade))
+    row(12, 't-value', na(tVal) ? '-' : str.tostring(tVal, '0.0'), color.white, 'How far the average trade is from zero compared with luck. Under 2 cannot be told apart from luck, and it needs to be higher if you tried many settings.')
+    row(13, 'Longs / shorts', money(longNet) + ' / ' + money(shortNet), color.white)
+    row(14, 'Cost per trade', money(costPerTrade), color.white, 'Commission and slippage, in and out.')
+    row(15, 'Since', na(firstTime) ? '-' : str.format_time(firstTime, 'd MMM yyyy', syminfo.timezone), color.white, 'First trade. TradingView only loads a limited number of bars, so short timeframes cover a short period.')
