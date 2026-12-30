@@ -14,7 +14,7 @@ from messages import OpenApiMessages_pb2 as oa
 
 SECRETS = Path.home() / ".config/yen-cost-bot/secrets.json"
 DATA = Path(__file__).parent / "data"
-REDIRECT = "http://localhost:8765/"
+REDIRECT = "http://localhost:8765/callback"
 CHARGED, BASE = 0.80, 0.25  # pips per trade in Frank's backtest: 0.25 spread + 0.55 slippage
 
 

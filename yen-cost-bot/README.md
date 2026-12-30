@@ -25,7 +25,7 @@ A cost is the fill against the breakout price or the stop price, as in the backt
 
 ## Install on the mini PC
 
-First: the app at openapi.ctrader.com is approved and has `http://localhost:8765/` as a redirect address.
+First: the app at openapi.ctrader.com is approved and has `http://localhost:8765/callback` as a redirect address.
 Then start the free trial (2-Step, Swing, $50,000, USD, cTrader) and right after that:
 
 ```
