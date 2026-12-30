@@ -1,0 +1,12 @@
+[Unit]
+Description=Yen cost bot (FTMO free trial)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/tv-indicators/yen-cost-bot
+ExecStart=%h/tv-indicators/yen-cost-bot/.venv/bin/python run.py run
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
